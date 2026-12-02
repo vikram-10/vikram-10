@@ -1,0 +1,6 @@
+// Shared build settings. Put your team + bundle prefix in Config/Signing.local.xcconfig (gitignored):
+//   DEVELOPMENT_TEAM = ABCDE12345
+//   BUNDLE_PREFIX = com.yourname
+BUNDLE_PREFIX = dev.example
+DEVELOPMENT_TEAM =
+#include? "Signing.local.xcconfig"
