@@ -78,7 +78,7 @@ final class BedrockProgressionService: Sendable {
             let sets = (session.sets ?? [])
                 .sorted { $0.order < $1.order }
                 .map { set in
-                    let name = ExerciseDef.find(id: set.exerciseID)?.name ?? set.exerciseID
+                    let name = ExerciseCatalog.find(id: set.exerciseID)?.name ?? set.exerciseID
                     return SetHistory(
                         exerciseID: set.exerciseID,
                         exerciseName: name,

@@ -21,7 +21,7 @@ targets:
   Overload:
     type: application
     platform: iOS
-    sources: [Apps/iOS, Shared]
+    sources: [Apps/iOS, Shared, Resources/ExerciseLibrary]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_PREFIX).spotter
@@ -47,7 +47,7 @@ targets:
   OverloadWatch:
     type: application
     platform: watchOS
-    sources: [Apps/Watch, Shared]
+    sources: [Apps/Watch, Shared, Resources/ExerciseLibrary]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_PREFIX).spotter.watchkitapp

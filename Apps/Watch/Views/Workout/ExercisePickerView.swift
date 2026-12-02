@@ -5,7 +5,7 @@ struct ExercisePickerView: View {
     @Environment(WorkoutController.self) private var controller
     @State private var searchText = ""
 
-    private let exercises = ExerciseDef.seed
+    private let exercises = ExerciseCatalog.all
 
     var filtered: [ExerciseDef] {
         guard !searchText.isEmpty else { return exercises }

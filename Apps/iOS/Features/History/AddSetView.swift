@@ -8,7 +8,7 @@ struct AddSetView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
-    @State private var selectedExerciseID = ExerciseDef.seed.first?.id ?? ""
+    @State private var selectedExerciseID = ExerciseCatalog.all.first?.id ?? ""
     @State private var weightText = ""
     @State private var repsText = ""
     @State private var isWarmup = false
@@ -21,7 +21,7 @@ struct AddSetView: View {
             Form {
                 Section("Exercise") {
                     Picker("Exercise", selection: $selectedExerciseID) {
-                        ForEach(ExerciseDef.seed) { ex in
+                        ForEach(ExerciseCatalog.all) { ex in
                             Text(ex.name).tag(ex.id)
                         }
                     }

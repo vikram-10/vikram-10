@@ -128,7 +128,7 @@ struct VoiceSetEntryView: View {
     // MARK: - Actions
 
     private func handleSubmit() {
-        let result = SetCommandParser.parse(transcript)
+        let result = SetCommandParser.parse(transcript, library: ExerciseCatalog.all)
         if result == nil {
             showUnparsed = true
             transcript = ""

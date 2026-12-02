@@ -5,8 +5,8 @@ struct ExercisesView: View {
     @State private var search = ""
 
     private var filtered: [ExerciseDef] {
-        guard !search.isEmpty else { return ExerciseDef.seed }
-        return ExerciseDef.seed.filter {
+        guard !search.isEmpty else { return ExerciseCatalog.all }
+        return ExerciseCatalog.all.filter {
             $0.name.localizedCaseInsensitiveContains(search) ||
             $0.aliases.contains { $0.localizedCaseInsensitiveContains(search) }
         }

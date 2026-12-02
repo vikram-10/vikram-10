@@ -55,7 +55,7 @@ struct TodayView: View {
                 ForEach(todaySets) { set in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(ExerciseDef.find(id: set.exerciseID)?.name ?? set.exerciseID)
+                            Text(ExerciseCatalog.find(id: set.exerciseID)?.name ?? set.exerciseID)
                                 .font(.body.weight(.medium))
                             if set.isWarmup {
                                 Text("Warmup")
