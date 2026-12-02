@@ -9,6 +9,51 @@ struct SettingsView: View {
     @Environment(StepReminderService.self) private var stepService
     @Environment(GymMonitor.self) private var gymMonitor
 
+    @State private var backend: AIBackend = AI.backend
+    @State private var testState: TestState = .idle
+    @State private var testMessage: String?
+
+    private enum TestState { case idle, running, ok, failed }
+
+    private var aiFooter: String {
+        switch backend {
+        case .anthropic:
+            "Powers progression suggestions and macro estimates. Key is stored in the Keychain and only training numbers are sent — no personal or health identifiers."
+        case .bedrock:
+            "Uses your AWS account. Credentials are stored in the Keychain. Requires Anthropic model access to be enabled on the account."
+        case .off:
+            "Suggestions come from the on-device progression engine. Nothing leaves your phone."
+        }
+    }
+
+    private var appVersion: String {
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        return "\(v) (\(b))"
+    }
+
+    private func testConnection() async {
+        testState = .running
+        testMessage = nil
+        guard let provider = AI.current else {
+            testState = .failed; testMessage = "No provider selected."; return
+        }
+        guard provider.isConfigured else {
+            testState = .failed; testMessage = "Add a key first."; return
+        }
+        do {
+            let reply = try await provider.invoke(
+                prompt: "Reply with exactly: ok",
+                systemPrompt: "You are a connectivity probe. Reply with one word."
+            )
+            testState = reply.isEmpty ? .failed : .ok
+            if reply.isEmpty { testMessage = "Empty response." }
+        } catch {
+            testState = .failed
+            testMessage = error.localizedDescription
+        }
+    }
+
     private var prefs: UserPrefs {
         if let p = allPrefs.first { return p }
         let p = UserPrefs()
@@ -75,14 +120,53 @@ struct SettingsView: View {
                     }
                 }
 
-                Section(header: Text("AWS Bedrock"), footer: Text("Used for workout suggestions and nutrition. Keys stored locally on device.")) {
-                    SecureCredentialField(label: "Access Key ID", key: "aws_access_key_id")
-                    SecureCredentialField(label: "Secret Access Key", key: "aws_secret_access_key")
-                    SecureCredentialField(label: "Session Token (optional)", key: "aws_session_token")
+                Section(header: Text("AI Coach"),
+                        footer: Text(aiFooter)) {
+                    Picker("Provider", selection: $backend) {
+                        ForEach(AIBackend.allCases) { b in Text(b.label).tag(b) }
+                    }
+                    .onChange(of: backend) { _, b in AI.backend = b }
+
+                    switch backend {
+                    case .anthropic:
+                        SecureCredentialField(label: "API Key", key: .anthropicAPIKey)
+                    case .bedrock:
+                        SecureCredentialField(label: "Access Key ID", key: .awsAccessKeyID)
+                        SecureCredentialField(label: "Secret Access Key", key: .awsSecretAccessKey)
+                        SecureCredentialField(label: "Session Token", key: .awsSessionToken)
+                    case .off:
+                        EmptyView()
+                    }
+
+                    if backend != .off {
+                        Button {
+                            Task { await testConnection() }
+                        } label: {
+                            HStack {
+                                Text("Test Connection")
+                                Spacer()
+                                switch testState {
+                                case .idle: EmptyView()
+                                case .running: ProgressView()
+                                case .ok:
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(DS.Palette.accent)
+                                case .failed:
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(DS.Palette.destructive)
+                                }
+                            }
+                        }
+                        if case .failed = testState, let msg = testMessage {
+                            Text(msg)
+                                .font(.caption)
+                                .foregroundStyle(DS.Palette.destructive)
+                        }
+                    }
                 }
 
                 Section("About") {
-                    LabeledContent("Version", value: "0.1.0 (M2)")
+                    LabeledContent("Version", value: appVersion)
                 }
             }
             .navigationTitle("Settings")
@@ -90,26 +174,40 @@ struct SettingsView: View {
     }
 }
 
+/// Writes straight to the Keychain. Shows a masked form of an existing key
+/// so you can tell one is set without it being readable over your shoulder.
 private struct SecureCredentialField: View {
     let label: String
-    let key: String
-    @State private var value: String
+    let key: KeychainStore.Key
 
-    init(label: String, key: String) {
-        self.label = label
-        self.key = key
-        self._value = State(initialValue: UserDefaults.standard.string(forKey: key) ?? "")
-    }
+    @State private var value = ""
+    @State private var editing = false
 
     var body: some View {
         HStack {
             Text(label).foregroundStyle(.secondary)
             Spacer()
-            SecureField("Not set", text: $value)
-                .multilineTextAlignment(.trailing)
-                .onChange(of: value) { _, v in
-                    UserDefaults.standard.set(v, forKey: key)
+            if editing || KeychainStore.get(key) == nil {
+                SecureField("Not set", text: $value)
+                    .multilineTextAlignment(.trailing)
+                    .submitLabel(.done)
+                    .onSubmit(save)
+                    .onChange(of: value) { _, v in KeychainStore.set(v, for: key) }
+            } else {
+                Button {
+                    value = ""
+                    editing = true
+                } label: {
+                    Text(KeychainStore.masked(key) ?? "••••")
+                        .foregroundStyle(.secondary)
+                        .monospaced()
                 }
+            }
         }
+    }
+
+    private func save() {
+        KeychainStore.set(value, for: key)
+        editing = false
     }
 }

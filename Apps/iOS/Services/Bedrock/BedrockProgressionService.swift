@@ -35,7 +35,7 @@ final class BedrockProgressionService: Sendable {
         // have model access, or the model may return something unparseable.
         // In every one of those cases the user must still get a suggestion, so
         // fall back to the deterministic engine rather than showing nothing.
-        guard let raw = try? await BedrockClient.shared.invoke(prompt: prompt, systemPrompt: system) else {
+        guard let raw = await AI.invoke(prompt: prompt, systemPrompt: system) else {
             return offlineSuggestions(context: context)
         }
 

@@ -1,6 +1,6 @@
 import Foundation
 
-actor BedrockClient {
+actor BedrockClient: AIProvider {
     static let shared = BedrockClient()
 
     private let region = "us-west-2"
@@ -18,14 +18,18 @@ actor BedrockClient {
         let sessionToken: String?
     }
 
+    nonisolated var displayName: String { "AWS Bedrock" }
+
+    nonisolated var isConfigured: Bool {
+        KeychainStore.get(.awsAccessKeyID) != nil && KeychainStore.get(.awsSecretAccessKey) != nil
+    }
+
     private func loadCredentials() -> Credentials? {
-        // 1. Try UserDefaults (configured in Settings)
-        let defaults = UserDefaults.standard
-        if let key = defaults.string(forKey: "aws_access_key_id"),
-           let secret = defaults.string(forKey: "aws_secret_access_key"),
-           !key.isEmpty, !secret.isEmpty {
-            let token = defaults.string(forKey: "aws_session_token")
-            return Credentials(accessKey: key, secretKey: secret, sessionToken: token?.isEmpty == false ? token : nil)
+        // 1. Keychain (entered in Settings)
+        if let key = KeychainStore.get(.awsAccessKeyID),
+           let secret = KeychainStore.get(.awsSecretAccessKey) {
+            return Credentials(accessKey: key, secretKey: secret,
+                               sessionToken: KeychainStore.get(.awsSessionToken))
         }
         // 2. Try ~/.aws/credentials (macOS dev builds / Designed for Mac)
         #if os(macOS)

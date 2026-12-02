@@ -78,15 +78,17 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["LB"].waitForExistence(timeout: 5)
                       || app.staticTexts["Weight Units"].exists,
                       "Units control missing")
-        // Settings is longer than one screen now; scroll to reach Bedrock.
-        var found = app.staticTexts["AWS Bedrock"].exists
+        // Settings is longer than one screen now; scroll to reach the AI section.
+        var found = app.staticTexts["AI Coach"].exists
         var attempts = 0
         while !found && attempts < 5 {
             app.swipeUp()
-            found = app.staticTexts["AWS Bedrock"].exists
+            found = app.staticTexts["AI Coach"].exists
             attempts += 1
         }
-        XCTAssertTrue(found, "Bedrock credentials section missing")
+        XCTAssertTrue(found, "AI provider section missing")
+        XCTAssertTrue(app.buttons["Test Connection"].exists,
+                      "connection test missing — users need a way to verify their key")
     }
 
     func testAllTabsReachable() {

@@ -20,6 +20,7 @@ struct OverloadApp: App {
 
     @MainActor
     private func runStartupTasks() async {
+        KeychainStore.migrateFromUserDefaults()
         try? runDedupPass(context: persistence.container.mainContext)
         PhoneConnectivityService.shared.configure(context: persistence.container.mainContext)
         if ProcessInfo.processInfo.arguments.contains("-UITestSeedData") {
