@@ -30,7 +30,7 @@ targets:
     info:
       path: Apps/iOS/Info.plist
       properties:
-        CFBundleDisplayName: Overload
+        CFBundleDisplayName: Spotter
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -54,7 +54,7 @@ targets:
     info:
       path: Apps/Watch/Info.plist
       properties:
-        CFBundleDisplayName: Overload
+        CFBundleDisplayName: Spotter
         WKApplication: true
         WKCompanionAppBundleIdentifier: $(BUNDLE_PREFIX).overload
         WKRunsIndependentlyOfCompanionApp: false
