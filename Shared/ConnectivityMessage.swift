@@ -20,6 +20,10 @@ public enum ConnectivityMessage {
         public let isWarmup: Bool
         public let source: String
         public let performedAt: Date
+        /// Tempo measured by the rep detector, when motion data was available.
+        public var concentricAvg: Double? = nil
+        public var eccentricAvg: Double? = nil
+        public var repConfidence: Double? = nil
     }
     public struct WorkoutEnded: Codable, Sendable {
         public let sessionUUID: String

@@ -71,6 +71,9 @@ final class PhoneConnectivityService: NSObject, WCSessionDelegate {
                     source: SetSource(rawValue: msg.source) ?? .tap,
                     performedAt: msg.performedAt
                 )
+                set.concentricAvg = msg.concentricAvg
+                set.eccentricAvg = msg.eccentricAvg
+                set.repConfidence = msg.repConfidence
                 set.session = session
                 context.insert(set)
                 session.sets = (session.sets ?? []) + [set]

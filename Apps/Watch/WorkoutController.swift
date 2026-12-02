@@ -1,5 +1,6 @@
 import Foundation
 import HealthKit
+import WatchKit
 import SwiftData
 import LiftCore
 import LiftData
@@ -24,12 +25,24 @@ final class WorkoutController {
 
     var suggestion: ConnectivityMessage.ExerciseSuggestion? = nil
 
+    /// Reps the motion detector has counted in the current set. Shown live so
+    /// you can confirm the count without stopping to look at the phone.
+    private(set) var liveRepCount: Int = 0
+    /// Current coaching cue, cleared a few seconds after it appears.
+    private(set) var activeCue: CoachingCue? = nil
+    /// Tempo summary for the set just finished, shown on the rest screen.
+    private(set) var lastTempoSummary: String? = nil
+
+    private var lastCueRepIndex: Int? = nil
+    private var cueClearTask: Task<Void, Never>? = nil
+
     private var sessionUUID = UUID().uuidString
     private var sessionStart: Date = Date()
     private var elapsedTimer: Timer? = nil
     private var restTimer: Timer? = nil
 
     private let health = HealthService()
+    private let motion = MotionService()
     let connectivity = WatchConnectivityService.shared
 
     struct LogSetEntry: Identifiable {
@@ -43,6 +56,9 @@ final class WorkoutController {
         let source: SetSource
         let order: Int
         let performedAt: Date
+        var concentricAvg: Double? = nil
+        var eccentricAvg: Double? = nil
+        var repConfidence: Double? = nil
     }
 
     func startWorkout() async {
@@ -71,10 +87,56 @@ final class WorkoutController {
     func armSet(exerciseID: String, exerciseName: String, weight: Double, unit: Units) {
         guard case .active = phase else { return }
         phase = .armed(exerciseID: exerciseID, exerciseName: exerciseName, weight: weight, unit: unit)
+
+        liveRepCount = 0
+        activeCue = nil
+        lastCueRepIndex = nil
+
+        let profile = ExerciseCatalog.find(id: exerciseID)?.repProfile ?? RepProfile()
+        motion.onRep = { [weak self] _, result in
+            Task { @MainActor [weak self] in self?.handleDetectedRep(result) }
+        }
+        motion.beginSet(profile: profile)
+    }
+
+    /// Live rep feedback and tempo coaching while a set is in progress.
+    private func handleDetectedRep(_ result: RepDetectionResult) {
+        liveRepCount = result.count
+
+        guard let cue = TempoCoach.evaluate(reps: result.reps, lastCueRepIndex: lastCueRepIndex)
+        else { return }
+
+        lastCueRepIndex = result.count - 1
+        activeCue = cue
+        playHaptic(for: cue)
+
+        // Cues are transient; leaving one on screen makes the next one
+        // unreadable and the screen noisy.
+        cueClearTask?.cancel()
+        cueClearTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            self?.activeCue = nil
+        }
+    }
+
+    private func playHaptic(for cue: CoachingCue) {
+        switch cue.haptic {
+        case .directionUp: WKInterfaceDevice.current().play(.directionUp)
+        case .directionDown: WKInterfaceDevice.current().play(.directionDown)
+        case .notification: WKInterfaceDevice.current().play(.notification)
+        case .success: WKInterfaceDevice.current().play(.success)
+        }
     }
 
     func commitSet(reps: Int, isWarmup: Bool = false, restSeconds: Int = 90, source: SetSource = .tap) {
         guard case .armed(let exerciseID, let exerciseName, let weight, let unit) = phase else { return }
+
+        let motionResult = motion.endSet()
+        lastTempoSummary = TempoCoach.summary(for: motionResult)
+        activeCue = nil
+        cueClearTask?.cancel()
+
         let entry = LogSetEntry(
             id: UUID().uuidString,
             exerciseID: exerciseID,
@@ -85,7 +147,10 @@ final class WorkoutController {
             isWarmup: isWarmup,
             source: source,
             order: sessionSets.count,
-            performedAt: Date()
+            performedAt: Date(),
+            concentricAvg: motionResult.concentricAvg,
+            eccentricAvg: motionResult.eccentricAvg,
+            repConfidence: motionResult.count > 0 ? motionResult.confidence : nil
         )
         sessionSets.append(entry)
         lastSet = entry
@@ -100,10 +165,15 @@ final class WorkoutController {
             reps: reps,
             isWarmup: isWarmup,
             source: source.rawValue,
-            performedAt: entry.performedAt
+            performedAt: entry.performedAt,
+            concentricAvg: entry.concentricAvg,
+            eccentricAvg: entry.eccentricAvg,
+            repConfidence: entry.repConfidence
         ))
 
-        let hint = suggestion.map { s in "Next: \(String(format: "%.0f", s.weight))\(s.unit) × \(s.repsLow)–\(s.repsHigh)" } ?? ""
+        let hint = lastTempoSummary
+            ?? suggestion.map { s in "Next: \(String(format: "%.0f", s.weight))\(s.unit) × \(s.repsLow)–\(s.repsHigh)" }
+            ?? ""
         let endTime = Date().addingTimeInterval(TimeInterval(restSeconds))
         phase = .rest(endTime: endTime, nextHint: hint)
         scheduleRestEnd(at: endTime)
@@ -121,6 +191,8 @@ final class WorkoutController {
         let duration = Date().timeIntervalSince(sessionStart)
         let count = sessionSets.count
         phase = .ending
+        motion.stop()
+        cueClearTask?.cancel()
         await health.endSession()
         connectivity.send(ConnectivityMessage.WorkoutEnded(sessionUUID: sessionUUID, endedAt: Date()))
         phase = .summary(duration: duration, setCount: count)
@@ -131,6 +203,9 @@ final class WorkoutController {
         elapsedSeconds = 0
         sessionSets = []
         lastSet = nil
+        liveRepCount = 0
+        activeCue = nil
+        lastTempoSummary = nil
     }
 
     private func startElapsedTimer() {

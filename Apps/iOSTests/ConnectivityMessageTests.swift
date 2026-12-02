@@ -116,3 +116,39 @@ struct ConnectivityMessageTests {
         #expect(keys.count == 5, "Message keys must be unique or routing breaks")
     }
 }
+
+/// Tempo fields were added after the first TestFlight build shipped. A Watch
+/// running the older build must still sync to a newer phone, so these must
+/// decode when absent.
+@Suite("Connectivity Backward Compatibility")
+struct ConnectivityBackCompatTests {
+
+    @Test func setLoggedDecodesWithoutTempoFields() throws {
+        let legacy = """
+        {"sessionUUID":"s","setUUID":"x","exerciseID":"squat","order":0,
+         "weight":225,"unit":"lb","reps":5,"isWarmup":false,"source":"voice",
+         "performedAt":780000000}
+        """
+        let decoded = try JSONDecoder().decode(
+            ConnectivityMessage.SetLogged.self, from: Data(legacy.utf8))
+        #expect(decoded.exerciseID == "squat")
+        #expect(decoded.concentricAvg == nil)
+        #expect(decoded.eccentricAvg == nil)
+        #expect(decoded.repConfidence == nil)
+    }
+
+    @Test func setLoggedRoundTripsWithTempoFields() throws {
+        let original = ConnectivityMessage.SetLogged(
+            sessionUUID: "s", setUUID: "x", exerciseID: "deadlift", order: 1,
+            weight: 315, unit: "lb", reps: 3, isWarmup: false, source: "motion",
+            performedAt: Date(),
+            concentricAvg: 1.2, eccentricAvg: 2.4, repConfidence: 0.87
+        )
+        let decoded = try JSONDecoder().decode(
+            ConnectivityMessage.SetLogged.self,
+            from: try JSONEncoder().encode(original))
+        #expect(decoded.concentricAvg == 1.2)
+        #expect(decoded.eccentricAvg == 2.4)
+        #expect(decoded.repConfidence == 0.87)
+    }
+}
