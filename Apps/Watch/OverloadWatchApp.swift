@@ -6,11 +6,10 @@ import LiftData
 struct OverloadWatchApp: App {
     @State private var workoutController = WorkoutController()
     @State private var nutritionController = NutritionController()
-    @State private var stepsService = StepsService()
     @State private var selectedTab: Tab
     private let connectivity = WatchConnectivityService.shared
 
-    enum Tab: Int { case lift = 0, food = 1, steps = 2 }
+    enum Tab: Int { case lift = 0, food = 1 }
 
     init() {
         // Test hook: `-startTab food` launches straight into a tab so each
@@ -18,7 +17,6 @@ struct OverloadWatchApp: App {
         let arg = UserDefaults.standard.string(forKey: "startTab")?.lowercased()
         let initial: Tab = switch arg {
             case "food": .food
-            case "steps": .steps
             default: .lift
         }
         _selectedTab = State(initialValue: initial)
@@ -34,20 +32,11 @@ struct OverloadWatchApp: App {
                 NavigationStack { NutritionView() }
                     .tag(Tab.food)
                     .tabItem { Label("Food", systemImage: "fork.knife") }
-
-                NavigationStack { StepsView() }
-                    .tag(Tab.steps)
-                    .tabItem { Label("Steps", systemImage: "figure.walk") }
             }
             .environment(workoutController)
             .environment(nutritionController)
-            .environment(stepsService)
-            .onAppear {
-                stepsService.start(goal: connectivity.watchContext.dailyStepsGoal)
-                nutritionController.syncFromContext()
-            }
-            .onChange(of: connectivity.watchContext.dailyStepsGoal) { _, goal in
-                stepsService.updateGoal(goal)
+            .onAppear { nutritionController.syncFromContext() }
+            .onChange(of: connectivity.watchContext.dailyNutrition.calorieGoal) { _, _ in
                 nutritionController.syncFromContext()
             }
         }

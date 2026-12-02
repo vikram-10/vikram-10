@@ -6,6 +6,8 @@ import LiftCore
 struct SettingsView: View {
     @Query private var allPrefs: [UserPrefs]
     @Environment(\.modelContext) private var context
+    @Environment(StepReminderService.self) private var stepService
+    @Environment(GymMonitor.self) private var gymMonitor
 
     private var prefs: UserPrefs {
         if let p = allPrefs.first { return p }
@@ -46,6 +48,30 @@ struct SettingsView: View {
                         Text("On-device (Apple Intelligence)").tag(UserPrefs.GuesserMode.ondevice)
                         Text("Cloud (Claude API)").tag(UserPrefs.GuesserMode.cloud)
                         Text("Off").tag(UserPrefs.GuesserMode.off)
+                    }
+                }
+
+                Section(header: Text("Steps"), footer: Text("Milo nudges you only when you're behind pace, at most once every two hours, and never before noon.")) {
+                    Stepper("Daily Goal: \(stepService.dailyGoal)",
+                            value: Binding(get: { stepService.dailyGoal },
+                                           set: { stepService.dailyGoal = $0 }),
+                            in: 2000...25000, step: 500)
+                    Toggle("Walk Reminders", isOn: Binding(
+                        get: { stepService.remindersEnabled },
+                        set: { stepService.remindersEnabled = $0 }))
+                    LabeledContent("Today", value: "\(stepService.todaySteps) steps")
+                }
+
+                Section(header: Text("Gym"), footer: Text("Milo offers to start a workout when you arrive. Only the gym coordinate is stored, on this device.")) {
+                    Toggle("Arrival Prompt", isOn: Binding(
+                        get: { gymMonitor.isEnabled },
+                        set: { gymMonitor.isEnabled = $0 }))
+                    Button("Set Current Location as Gym") {
+                        gymMonitor.setCurrentLocationAsGym()
+                    }
+                    .disabled(!gymMonitor.isEnabled)
+                    if GymMonitor.saved != nil {
+                        LabeledContent("Status", value: gymMonitor.isMonitoring ? "Monitoring" : "Saved")
                     }
                 }
 

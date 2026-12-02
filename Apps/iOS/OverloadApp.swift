@@ -5,11 +5,15 @@ import LiftData
 @main
 struct OverloadApp: App {
     private let persistence = PersistenceController.shared
+    @State private var stepService = StepReminderService()
+    @State private var gymMonitor = GymMonitor()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .modelContainer(persistence.container)
+                .environment(stepService)
+                .environment(gymMonitor)
                 .task { await runStartupTasks() }
         }
     }
@@ -18,6 +22,8 @@ struct OverloadApp: App {
     private func runStartupTasks() async {
         try? runDedupPass(context: persistence.container.mainContext)
         PhoneConnectivityService.shared.configure(context: persistence.container.mainContext)
+        await stepService.start()
+        if gymMonitor.isEnabled { gymMonitor.start() }
     }
 }
 

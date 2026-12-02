@@ -20,11 +20,22 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Milo reads your step count to tell you how far you are from your daily goal.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Milo saves your lifting sessions to Health.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Milo offers to start a workout when you arrive at your saved gym. Your location is never sent anywhere.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
 	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 </dict>

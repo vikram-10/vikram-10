@@ -33,6 +33,10 @@ targets:
       properties:
         CFBundleDisplayName: Spotter
         CFBundleName: Spotter
+        NSHealthShareUsageDescription: Milo reads your step count to tell you how far you are from your daily goal.
+        NSHealthUpdateUsageDescription: Milo saves your lifting sessions to Health.
+        NSLocationWhenInUseUsageDescription: Milo offers to start a workout when you arrive at your saved gym. Your location is never sent anywhere.
+        UIBackgroundModes: [location, remote-notification]
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
