@@ -198,6 +198,33 @@ final class WorkoutController {
         phase = .summary(duration: duration, setCount: count)
     }
 
+    /// Drains anything parked by a Siri intent while the app was cold.
+    /// Called when the workout UI appears.
+    func drainPendingIntent() async {
+        let inbox = PendingSetInbox.shared
+
+        if inbox.consumeStartRequest(), case .idle = phase {
+            await startWorkout()
+        }
+
+        guard let command = inbox.consumeCommand(), let id = command.exerciseID else { return }
+
+        // A set can only be armed from .active; if a workout isn't running,
+        // start one first so a Siri-dictated set isn't silently dropped.
+        if case .idle = phase { await startWorkout() }
+        guard case .active = phase else { return }
+
+        armSet(
+            exerciseID: id,
+            exerciseName: command.exerciseName,
+            weight: command.weight ?? 0,
+            unit: command.unit ?? .lb
+        )
+        if let reps = command.reps, command.isComplete {
+            commitSet(reps: reps, isWarmup: command.isWarmup, source: .siri)
+        }
+    }
+
     func resetToIdle() {
         phase = .idle
         elapsedSeconds = 0

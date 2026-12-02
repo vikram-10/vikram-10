@@ -49,6 +49,21 @@ public enum SetCommandParser {
         text = text.replacingOccurrences(of: "-", with: " ")
         text = text.replacingOccurrences(of: ",", with: "")
 
+        // Siri punctuates: "Deadlift 225 for 5." and "bench 185 for 8!".
+        // Trailing punctuation must come off each token or "8!" stops being a
+        // number and "five." stops being a word-number. A decimal point
+        // between digits ("22.5") has to survive, so this only trims the ends.
+        text = text
+            .split(separator: " ")
+            .map { token -> Substring in
+                var t = token
+                while let last = t.last, ".!?;:".contains(last) { t = t.dropLast() }
+                while let first = t.first, ".!?;:".contains(first) { t = t.dropFirst() }
+                return t
+            }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+
         // Warmup flag
         var isWarmup = false
         for marker in ["warmup", "warm up", "warm-up"] {
