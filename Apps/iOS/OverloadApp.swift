@@ -17,6 +17,7 @@ struct OverloadApp: App {
     @MainActor
     private func runStartupTasks() async {
         try? runDedupPass(context: persistence.container.mainContext)
+        PhoneConnectivityService.shared.configure(context: persistence.container.mainContext)
     }
 }
 

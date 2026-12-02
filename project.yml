@@ -21,7 +21,7 @@ targets:
   Overload:
     type: application
     platform: iOS
-    sources: [Apps/iOS]
+    sources: [Apps/iOS, Shared]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_PREFIX).overload
@@ -45,7 +45,7 @@ targets:
   OverloadWatch:
     type: application
     platform: watchOS
-    sources: [Apps/Watch]
+    sources: [Apps/Watch, Shared]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_PREFIX).overload.watchkitapp

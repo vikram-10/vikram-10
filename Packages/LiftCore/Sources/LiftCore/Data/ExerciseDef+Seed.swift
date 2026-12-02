@@ -1,6 +1,4 @@
-import LiftCore
-
-extension ExerciseDef {
+public extension ExerciseDef {
     static let seed: [ExerciseDef] = [
         ExerciseDef(id: "bench-press", name: "Bench Press",
                     aliases: ["bench", "chest press"],
@@ -50,7 +48,7 @@ extension ExerciseDef {
         seed.first { $0.id == id }
     }
 
-    static func find(name: String) -> ExerciseDef? {
+    static func find(byName name: String) -> ExerciseDef? {
         let lower = name.lowercased()
         return seed.first {
             $0.name.lowercased() == lower || $0.aliases.contains { $0.lowercased() == lower }

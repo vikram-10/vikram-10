@@ -49,11 +49,41 @@ struct SettingsView: View {
                     }
                 }
 
+                Section(header: Text("AWS Bedrock"), footer: Text("Used for workout suggestions and nutrition. Keys stored locally on device.")) {
+                    SecureCredentialField(label: "Access Key ID", key: "aws_access_key_id")
+                    SecureCredentialField(label: "Secret Access Key", key: "aws_secret_access_key")
+                    SecureCredentialField(label: "Session Token (optional)", key: "aws_session_token")
+                }
+
                 Section("About") {
-                    LabeledContent("Version", value: "0.1.0 (M1)")
+                    LabeledContent("Version", value: "0.1.0 (M2)")
                 }
             }
             .navigationTitle("Settings")
+        }
+    }
+}
+
+private struct SecureCredentialField: View {
+    let label: String
+    let key: String
+    @State private var value: String
+
+    init(label: String, key: String) {
+        self.label = label
+        self.key = key
+        self._value = State(initialValue: UserDefaults.standard.string(forKey: key) ?? "")
+    }
+
+    var body: some View {
+        HStack {
+            Text(label).foregroundStyle(.secondary)
+            Spacer()
+            SecureField("Not set", text: $value)
+                .multilineTextAlignment(.trailing)
+                .onChange(of: value) { _, v in
+                    UserDefaults.standard.set(v, forKey: key)
+                }
         }
     }
 }
