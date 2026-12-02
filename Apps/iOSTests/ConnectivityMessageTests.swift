@@ -19,6 +19,7 @@ struct ConnectivityMessageTests {
             unit: "lb",
             reps: 5,
             isWarmup: false,
+            source: "voice",
             performedAt: now
         )
         let data = try JSONEncoder().encode(original)
@@ -32,6 +33,7 @@ struct ConnectivityMessageTests {
         #expect(decoded.unit == "lb")
         #expect(decoded.reps == 5)
         #expect(decoded.isWarmup == false)
+        #expect(decoded.source == "voice")
         #expect(abs(decoded.performedAt.timeIntervalSince(now)) < 0.001)
     }
 

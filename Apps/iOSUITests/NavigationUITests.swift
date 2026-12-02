@@ -35,14 +35,15 @@ final class NavigationUITests: XCTestCase {
         snap("02-history")
     }
 
-    func testExercisesTabListsSeedExercises() {
+    func testExercisesTabListsLibrary() {
         app.tabBars.buttons["Exercises"].tap()
         XCTAssertTrue(app.navigationBars["Exercises"].waitForExistence(timeout: 10),
                       "Exercises nav bar did not appear")
-        // The seed library must actually render rows
-        XCTAssertTrue(app.staticTexts["Bench Press"].waitForExistence(timeout: 10),
-                      "Seed exercise 'Bench Press' not listed")
-        XCTAssertTrue(app.staticTexts["Deadlift"].exists, "Seed exercise 'Deadlift' not listed")
+        // The bundled catalogue is alphabetical; assert rows actually render
+        // rather than naming one exercise, which couples the test to data.
+        XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10),
+                      "exercise list rendered no rows")
+        XCTAssertGreaterThan(app.cells.count, 5, "expected a populated library")
         snap("03-exercises")
     }
 
@@ -52,11 +53,11 @@ final class NavigationUITests: XCTestCase {
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "Search field missing")
         field.tap()
-        field.typeText("dead")
-        XCTAssertTrue(app.staticTexts["Deadlift"].waitForExistence(timeout: 5),
-                      "Search for 'dead' did not surface Deadlift")
-        XCTAssertFalse(app.staticTexts["Bench Press"].exists,
-                       "Search did not filter out Bench Press")
+        field.typeText("barbell deadlift")
+        XCTAssertTrue(app.staticTexts["Barbell Deadlift"].waitForExistence(timeout: 5),
+                      "Search did not surface Barbell Deadlift")
+        XCTAssertFalse(app.staticTexts["Ab Roller"].exists,
+                       "Search did not filter the list")
         snap("04-exercise-search")
     }
 
@@ -70,8 +71,15 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["LB"].waitForExistence(timeout: 5)
                       || app.staticTexts["Weight Units"].exists,
                       "Units control missing")
-        XCTAssertTrue(app.staticTexts["AWS Bedrock"].exists,
-                      "Bedrock credentials section missing")
+        // Settings is longer than one screen now; scroll to reach Bedrock.
+        var found = app.staticTexts["AWS Bedrock"].exists
+        var attempts = 0
+        while !found && attempts < 5 {
+            app.swipeUp()
+            found = app.staticTexts["AWS Bedrock"].exists
+            attempts += 1
+        }
+        XCTAssertTrue(found, "Bedrock credentials section missing")
     }
 
     func testAllTabsReachable() {
