@@ -26,6 +26,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_PREFIX).overload
         TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_ENTITLEMENTS: Apps/iOS/Overload.entitlements
     info:
       path: Apps/iOS/Info.plist
       properties:
@@ -49,6 +50,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_PREFIX).overload.watchkitapp
         PRODUCT_NAME: OverloadWatch
+        CODE_SIGN_ENTITLEMENTS: Apps/Watch/OverloadWatch.entitlements
     info:
       path: Apps/Watch/Info.plist
       properties:

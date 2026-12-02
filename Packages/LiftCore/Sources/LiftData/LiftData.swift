@@ -1,8 +1,16 @@
 #if canImport(SwiftData)
 import SwiftData
 
-/// SwiftData models land here in M1.
 public enum LiftDataSchema {
-    public static let models: [any PersistentModel.Type] = []
+    public static let models: [any PersistentModel.Type] = [
+        WorkoutSession.self,
+        LoggedSet.self,
+        ExerciseSettings.self,
+        CustomExercise.self,
+        ExerciseAlias.self,
+        Routine.self,
+        RoutineItem.self,
+        UserPrefs.self,
+    ]
 }
 #endif

@@ -18,10 +18,16 @@ xcodegen generate --quiet
 COMMON=(-project Overload.xcodeproj -quiet CODE_SIGNING_ALLOWED=NO -derivedDataPath build/DerivedData)
 
 echo "==> Build watchOS app"
-xcodebuild "${COMMON[@]}" -scheme OverloadWatch -destination 'generic/platform=watchOS Simulator' build
+if xcrun simctl list runtimes | grep -qi 'watchOS'; then
+  xcodebuild "${COMMON[@]}" -scheme OverloadWatch -destination 'generic/platform=watchOS Simulator' build
+else
+  echo "  watchOS simulator not installed; skipping watchOS build (run scripts/ci.sh after installing it via Xcode > Settings > Platforms)"
+fi
 
 echo "==> Build + test iOS app"
-SIM_ID=$(xcrun simctl list devices available | grep -m1 -E '^\s+iPhone' | grep -oE '[0-9A-F-]{36}' || true)
+SIM_ID=$(xcodebuild -project Overload.xcodeproj -scheme Overload -showdestinations 2>/dev/null \
+  | grep 'platform:iOS Simulator' | grep 'name:iPhone' | head -1 \
+  | grep -oE 'id:[0-9A-F-]{36}' | sed 's/id://' || true)
 if [[ -z "$SIM_ID" ]]; then echo "No iPhone simulator available"; exit 1; fi
 xcodebuild "${COMMON[@]}" -scheme Overload -destination "id=$SIM_ID" test
 

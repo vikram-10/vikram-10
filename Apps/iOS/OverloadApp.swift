@@ -1,20 +1,39 @@
 import SwiftUI
-import LiftCore
+import SwiftData
+import LiftData
 
 @main
 struct OverloadApp: App {
+    private let persistence = PersistenceController.shared
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
+                .modelContainer(persistence.container)
+                .task { await runStartupTasks() }
         }
+    }
+
+    @MainActor
+    private func runStartupTasks() async {
+        try? runDedupPass(context: persistence.container.mainContext)
     }
 }
 
-struct ContentView: View {
+struct RootView: View {
     var body: some View {
-        NavigationStack {
-            Text("Overload \(LiftCoreInfo.version)")
-                .navigationTitle("Today")
+        TabView {
+            TodayView()
+                .tabItem { Label("Today", systemImage: "calendar") }
+
+            HistoryView()
+                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+
+            ExercisesView()
+                .tabItem { Label("Exercises", systemImage: "dumbbell") }
+
+            SettingsView()
+                .tabItem { Label("Settings", systemImage: "gearshape") }
         }
     }
 }
