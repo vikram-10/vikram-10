@@ -27,13 +27,13 @@ struct ExercisePickerView: View {
                     let unit = Units(rawValue: suggestion?.unit ?? "lb") ?? .lb
                     controller.armSet(
                         exerciseID: exercise.id,
-                        exerciseName: exercise.name,
+                        exerciseName: exercise.shortName,
                         weight: weight,
                         unit: unit
                     )
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(exercise.name).font(.body.bold())
+                        Text(exercise.shortName).font(DS.WatchType.body.weight(.semibold))
                         if let s = controller.connectivity.watchContext.suggestions.first(where: { $0.exerciseID == exercise.id }) {
                             Text(String(format: "%.0f", s.weight) + " \(s.unit) · \(s.repsLow)–\(s.repsHigh) reps")
                                 .font(.caption)

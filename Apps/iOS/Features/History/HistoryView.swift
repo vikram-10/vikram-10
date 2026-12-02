@@ -25,6 +25,8 @@ struct HistoryView: View {
                         }
                         .onDelete(perform: deleteSessions)
                     }
+                    .listStyle(.insetGrouped)
+                    .animation(DS.Motion.standard, value: sessions.count)
                 }
             }
             .navigationTitle("History")
@@ -49,27 +51,75 @@ struct HistoryView: View {
     }
 }
 
+/// A session at a glance: when, how much work, and which lifts.
+/// Volume is the honest one-number summary of a session's size.
 private struct SessionRow: View {
     let session: WorkoutSession
 
+    private var workingSets: [LoggedSet] {
+        (session.sets ?? []).filter { !$0.isWarmup }
+    }
+
+    private var volume: Double {
+        workingSets.reduce(0) { $0 + $1.weight * Double($1.reps) }
+    }
+
+    private var exerciseSummary: String {
+        var names: [String] = []
+        for set in workingSets {
+            let name = ExerciseCatalog.find(id: set.exerciseID)?.shortName ?? set.exerciseID
+            if !names.contains(name) { names.append(name) }
+        }
+        guard !names.isEmpty else { return "No sets logged" }
+        return names.count <= 2
+            ? names.joined(separator: " · ")
+            : "\(names[0]) · \(names[1]) +\(names.count - 2)"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(session.startedAt, style: .date)
-                .font(.headline)
-            HStack {
-                Text("\(session.sets?.count ?? 0) sets")
-                    .foregroundStyle(.secondary)
-                if let end = session.endedAt {
-                    Text("·")
-                        .foregroundStyle(.secondary)
-                    Text(Duration.seconds(end.timeIntervalSince(session.startedAt)),
-                         format: .time(pattern: .hourMinute))
-                        .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(session.startedAt.formatted(date: .abbreviated, time: .omitted))
+                    .font(DS.PhoneType.body.weight(.semibold))
+                Spacer()
+                if session.endedAt == nil {
+                    Text("LIVE")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(DS.Palette.accent)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(DS.Palette.accent.opacity(0.15), in: Capsule())
                 }
             }
-            .font(.subheadline)
+
+            Text(exerciseSummary)
+                .font(DS.PhoneType.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            HStack(spacing: DS.Space.md) {
+                Label("\(workingSets.count)", systemImage: "list.bullet")
+                if volume > 0 {
+                    Label(volumeText, systemImage: "scalemass")
+                }
+                if let end = session.endedAt {
+                    Label(durationText(end), systemImage: "clock")
+                }
+            }
+            .font(DS.PhoneType.caption)
+            .foregroundStyle(.tertiary)
+            .labelStyle(.titleAndIcon)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, DS.Space.xs)
+    }
+
+    private var volumeText: String {
+        volume >= 1000 ? String(format: "%.1fk", volume / 1000) : String(format: "%.0f", volume)
+    }
+
+    private func durationText(_ end: Date) -> String {
+        let minutes = Int(end.timeIntervalSince(session.startedAt)) / 60
+        return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
     }
 }
 

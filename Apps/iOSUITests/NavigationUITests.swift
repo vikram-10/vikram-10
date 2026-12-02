@@ -61,6 +61,13 @@ final class NavigationUITests: XCTestCase {
         snap("04-exercise-search")
     }
 
+    func testProgressTab() {
+        app.tabBars.buttons["Progress"].tap()
+        XCTAssertTrue(app.navigationBars["Progress"].waitForExistence(timeout: 10),
+                      "Progress nav bar did not appear")
+        snap("06-progress")
+    }
+
     func testSettingsTabShowsControls() {
         app.tabBars.buttons["Settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10),
@@ -83,7 +90,7 @@ final class NavigationUITests: XCTestCase {
     }
 
     func testAllTabsReachable() {
-        for tab in ["Today", "History", "Exercises", "Settings"] {
+        for tab in ["Today", "History", "Progress", "Exercises", "Settings"] {
             app.tabBars.buttons[tab].tap()
             XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 10),
                           "\(tab) tab failed to open")

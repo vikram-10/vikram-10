@@ -22,6 +22,9 @@ struct OverloadApp: App {
     private func runStartupTasks() async {
         try? runDedupPass(context: persistence.container.mainContext)
         PhoneConnectivityService.shared.configure(context: persistence.container.mainContext)
+        if ProcessInfo.processInfo.arguments.contains("-UITestSeedData") {
+            UITestSeed.populate(context: persistence.container.mainContext)
+        }
         await stepService.start()
         if gymMonitor.isEnabled { gymMonitor.start() }
     }
@@ -35,6 +38,9 @@ struct RootView: View {
 
             HistoryView()
                 .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+
+            ProgressTabView()
+                .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }
 
             ExercisesView()
                 .tabItem { Label("Exercises", systemImage: "dumbbell") }

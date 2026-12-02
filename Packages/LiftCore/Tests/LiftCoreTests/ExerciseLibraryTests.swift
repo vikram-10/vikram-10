@@ -203,3 +203,55 @@ struct BundledCatalogueTests {
         }
     }
 }
+
+@Suite("Display Names")
+struct DisplayNameTests {
+
+    private func def(_ name: String, equipment: String = "barbell") -> ExerciseDef {
+        ExerciseDef(id: "x", name: name, equipment: equipment)
+    }
+
+    @Test(arguments: [
+        ("Barbell Bench Press - Medium Grip", "Bench Press"),
+        ("Barbell Squat", "Squat"),
+        ("Barbell Deadlift", "Deadlift"),
+        ("Dumbbell Curl", "Curl"),
+        ("Cable Crossover", "Crossover"),
+    ])
+    func trimsRedundantWords(_ c: (String, String)) {
+        #expect(def(c.0).shortName == c.1, "\(c.0)")
+    }
+
+    @Test(arguments: [
+        "Barbell Incline Bench Press - Wide Grip",
+        "Barbell Bench Press - Close Grip",
+    ])
+    func keepsMeaningfulGripQualifiers(_ name: String) {
+        // A non-default grip changes the movement, so it must survive.
+        #expect(def(name).shortName.contains("Grip"), "\(name)")
+    }
+
+    @Test func neverProducesAnEmptyName() {
+        for d in ExerciseDef.seed {
+            #expect(!d.shortName.isEmpty, "\(d.name) produced an empty short name")
+        }
+    }
+
+    @Test func shortNameIsNeverLongerThanTheOriginal() {
+        for d in ExerciseDef.seed {
+            #expect(d.shortName.count <= d.name.count, "\(d.name)")
+        }
+    }
+
+    @Test func doesNotOverTrimShortNames() {
+        // "Barbell Row" must not collapse to "Row" losing all meaning...
+        // it may, but it must still be a usable word.
+        #expect(def("Barbell Row").shortName.count >= 3)
+    }
+
+    @Test func muscleSummaryIsBounded() {
+        for d in ExerciseDef.seed {
+            #expect(d.muscleSummary.split(separator: "·").count <= 3, "\(d.name)")
+        }
+    }
+}

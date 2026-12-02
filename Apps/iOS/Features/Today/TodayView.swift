@@ -39,13 +39,13 @@ struct TodayView: View {
         List {
             Section {
                 HStack {
-                    StatBlock(value: "\(todaySets.count)", label: "Sets")
-                    Divider()
-                    StatBlock(value: totalVolumeText, label: "Volume")
-                    Divider()
-                    StatBlock(value: session.endedAt == nil ? "Live" : "Done",
-                              label: "Status",
-                              tint: session.endedAt == nil ? .green : .secondary)
+                    MetricView(value: "\(todaySets.count)", label: "sets")
+                    Divider().frame(height: 34)
+                    MetricView(value: totalVolumeText, label: "volume")
+                    Divider().frame(height: 34)
+                    MetricView(value: session.endedAt == nil ? "Live" : "Done",
+                               label: "status",
+                               tint: session.endedAt == nil ? DS.Palette.accent : .secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
@@ -55,7 +55,7 @@ struct TodayView: View {
                 ForEach(todaySets) { set in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(ExerciseCatalog.find(id: set.exerciseID)?.name ?? set.exerciseID)
+                            Text(ExerciseCatalog.find(id: set.exerciseID)?.shortName ?? set.exerciseID)
                                 .font(.body.weight(.medium))
                             if set.isWarmup {
                                 Text("Warmup")
@@ -71,6 +71,8 @@ struct TodayView: View {
                 }
             }
         }
+        .listStyle(.insetGrouped)
+        .animation(DS.Motion.standard, value: todaySets.count)
     }
 
     private var totalVolumeText: String {
@@ -83,23 +85,5 @@ struct TodayView: View {
 
     private func formatWeight(_ w: Double) -> String {
         w.rounded() == w ? String(format: "%.0f", w) : String(format: "%.1f", w)
-    }
-}
-
-private struct StatBlock: View {
-    let value: String
-    let label: String
-    var tint: Color = .primary
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.title2.bold().monospacedDigit())
-                .foregroundStyle(tint)
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
     }
 }

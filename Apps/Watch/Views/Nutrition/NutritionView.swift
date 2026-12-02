@@ -2,44 +2,59 @@ import SwiftUI
 
 struct NutritionView: View {
     @Environment(NutritionController.self) private var nutrition
-    @State private var inputText = ""
     @State private var showInput = false
+
+    private var totals: ConnectivityMessage.DailyNutrition { nutrition.dailyTotals }
+
+    private var calorieProgress: Double {
+        totals.calorieGoal > 0 ? totals.calories / totals.calorieGoal : 0
+    }
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
-                // Summary ring
-                NutritionRingView(
-                    calories: nutrition.dailyTotals.calories,
-                    goal: nutrition.dailyTotals.calorieGoal,
-                    protein: nutrition.dailyTotals.proteinG,
-                    proteinGoal: nutrition.dailyTotals.proteinGoal
-                )
+            VStack(spacing: DS.Space.sm) {
+                ZStack {
+                    ProgressRing(progress: calorieProgress, tint: DS.Palette.nutrition, lineWidth: 6)
+                    VStack(spacing: 0) {
+                        Text("\(Int(totals.calories))")
+                            .font(DS.WatchType.value)
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                        Text("kcal")
+                            .font(DS.WatchType.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 92, height: 92)
+                .animation(DS.Motion.standard, value: totals.calories)
 
-                // Log food button
+                macros
+
                 Button {
                     showInput = true
                 } label: {
                     Label("Log Food", systemImage: "mic.fill")
-                        .font(.subheadline)
-                        .frame(maxWidth: .infinity)
+                        .font(DS.WatchType.body.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 40)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.orange)
+                .tint(DS.Palette.nutrition)
+                .handGestureShortcut(.primaryAction)
 
-                // Today's log
                 if !nutrition.entries.isEmpty {
-                    VStack(spacing: 6) {
+                    VStack(spacing: DS.Space.xs) {
                         ForEach(nutrition.entries.reversed()) { entry in
                             EntryRow(entry: entry)
+                                .transition(.move(edge: .top).combined(with: .opacity))
                         }
                     }
+                    .animation(DS.Motion.standard, value: nutrition.entries.count)
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .padding(.horizontal, DS.Space.xs)
         }
-        .navigationTitle("Nutrition")
+        .navigationTitle("Food")
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showInput) {
             FoodInputView { text in
                 nutrition.logFood(text)
@@ -47,106 +62,102 @@ struct NutritionView: View {
             }
         }
     }
-}
 
-private struct NutritionRingView: View {
-    let calories: Double
-    let goal: Double
-    let protein: Double
-    let proteinGoal: Double
-
-    var calorieProgress: Double { goal > 0 ? min(1, calories / goal) : 0 }
-
-    var body: some View {
-        VStack(spacing: 4) {
-            ZStack {
-                Circle()
-                    .stroke(Color.orange.opacity(0.2), lineWidth: 6)
-                Circle()
-                    .trim(from: 0, to: calorieProgress)
-                    .stroke(Color.orange, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.easeOut, value: calorieProgress)
-                VStack(spacing: 0) {
-                    Text("\(Int(calories))")
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
-                    Text("kcal")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 70, height: 70)
-
-            HStack(spacing: 12) {
-                MacroChip(label: "Protein", value: protein, color: .blue)
-            }
+    private var macros: some View {
+        HStack(spacing: DS.Space.sm) {
+            macro("\(Int(totals.proteinG))g", "protein", DS.Palette.suggestion)
+            macro("\(Int(totals.carbsG))g", "carbs", DS.Palette.accent)
+            macro("\(Int(totals.fatG))g", "fat", DS.Palette.caution)
         }
     }
-}
 
-private struct MacroChip: View {
-    let label: String
-    let value: Double
-    let color: Color
-    var body: some View {
-        VStack(spacing: 1) {
-            Text("\(Int(value))g")
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(color)
-            Text(label).font(.caption2).foregroundStyle(.secondary)
+    private func macro(_ value: String, _ label: String, _ tint: Color) -> some View {
+        VStack(spacing: 0) {
+            Text(value)
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(tint)
+                .contentTransition(.numericText())
+            Text(label)
+                .font(DS.WatchType.caption)
+                .foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity)
     }
 }
 
 private struct EntryRow: View {
     let entry: NutritionEntry
+
     var body: some View {
-        HStack {
+        HStack(spacing: DS.Space.xs) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.description)
-                    .font(.caption.bold())
+                    .font(DS.WatchType.caption.weight(.semibold))
                     .lineLimit(1)
                 if let cal = entry.calories {
                     Text("\(Int(cal)) kcal · \(Int(entry.proteinG ?? 0))g protein")
-                        .font(.caption2)
+                        .font(DS.WatchType.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("Calculating…")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 3) {
+                        ProgressView().scaleEffect(0.5).frame(width: 10, height: 10)
+                        Text("calculating")
+                            .font(DS.WatchType.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, DS.Space.sm)
+        .padding(.vertical, DS.Space.xs)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.sm))
     }
 }
 
+/// Dictation entry. Focusing on appear opens the system input sheet straight
+/// away, so logging food is one tap plus speaking.
 private struct FoodInputView: View {
     let onSubmit: (String) -> Void
     @State private var text = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(spacing: 12) {
-            Text("What did you eat?")
-                .font(.headline)
+        ScrollView {
+            VStack(spacing: DS.Space.sm) {
+                Image(systemName: "fork.knife")
+                    .font(.system(size: 22))
+                    .foregroundStyle(DS.Palette.nutrition)
 
-            TextField("e.g. chicken and rice", text: $text)
-                .submitLabel(.done)
-                .onSubmit { submit() }
+                Text("What did you eat?")
+                    .font(DS.WatchType.label)
+                    .foregroundStyle(.secondary)
 
-            Button("Log") { submit() }
+                TextField("chicken and rice, 400g", text: $text)
+                    .focused($focused)
+                    .submitLabel(.done)
+                    .onSubmit(submit)
+
+                Button(action: submit) {
+                    Text("Log")
+                        .font(DS.WatchType.body.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                }
                 .buttonStyle(.borderedProminent)
-                .tint(.orange)
-                .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                .tint(DS.Palette.nutrition)
+                .disabled(trimmed.isEmpty)
+            }
+            .padding(.horizontal, DS.Space.xs)
         }
-        .padding()
+        .onAppear { focused = true }
+    }
+
+    private var trimmed: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func submit() {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
         onSubmit(trimmed)
     }

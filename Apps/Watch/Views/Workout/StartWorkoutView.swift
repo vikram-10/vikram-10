@@ -4,60 +4,81 @@ struct StartWorkoutView: View {
     @Environment(WorkoutController.self) private var controller
     @State private var showActive = false
     @State private var isStarting = false
+    @State private var failed = false
+
+    private var suggestionCount: Int {
+        controller.connectivity.watchContext.suggestions.count
+    }
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 10) {
-                Image(systemName: "dumbbell.fill")
-                    .font(.system(size: 30))
-                    .foregroundStyle(.green)
-                    .padding(.top, 2)
+            VStack(spacing: DS.Space.sm) {
+                Image(systemName: "figure.strengthtraining.traditional")
+                    .font(.system(size: 28, weight: .medium))
+                    .foregroundStyle(DS.Palette.accent)
+                    .symbolEffect(.bounce, value: showActive)
 
                 Text("Milo")
-                    .font(.title2.bold())
+                    .font(DS.WatchType.title)
 
-                Text(subtitle)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
+                subtitle
+                    .frame(minHeight: 28)
 
-                Button {
-                    guard !isStarting else { return }
-                    isStarting = true
-                    Task {
-                        await controller.startWorkout()
-                        isStarting = false
-                        if case .idle = controller.phase {
-                            // start failed (e.g. HealthKit denied) — stay put
+                Button(action: start) {
+                    Group {
+                        if isStarting {
+                            ProgressView().tint(.black)
                         } else {
-                            showActive = true
+                            Text("Start")
+                                .font(DS.WatchType.body.weight(.semibold))
                         }
                     }
-                } label: {
-                    if isStarting {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                    } else {
-                        Label("Start", systemImage: "play.fill")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                    }
+                    .frame(maxWidth: .infinity, minHeight: 42)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.green)
+                .tint(DS.Palette.accent)
                 .disabled(isStarting)
-                .padding(.top, 2)
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, DS.Space.xs)
+            .animation(DS.Motion.standard, value: isStarting)
         }
         .navigationDestination(isPresented: $showActive) {
             ActiveWorkoutView()
         }
     }
 
-    private var subtitle: String {
-        let count = controller.connectivity.watchContext.suggestions.count
-        return count > 0 ? "\(count) suggestions ready" : "Ready to lift?"
+    @ViewBuilder
+    private var subtitle: some View {
+        if failed {
+            Text("Couldn't start. Check Health permissions.")
+                .font(DS.WatchType.caption)
+                .foregroundStyle(DS.Palette.caution)
+                .multilineTextAlignment(.center)
+        } else if suggestionCount > 0 {
+            Label("\(suggestionCount) ready", systemImage: "sparkles")
+                .font(DS.WatchType.caption)
+                .foregroundStyle(DS.Palette.suggestion)
+        } else {
+            Text("Ready to lift?")
+                .font(DS.WatchType.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func start() {
+        guard !isStarting else { return }
+        isStarting = true
+        failed = false
+        Task {
+            await controller.startWorkout()
+            isStarting = false
+            // startWorkout() returns to .idle when HealthKit refuses; don't
+            // navigate into a workout that isn't actually running.
+            if case .idle = controller.phase {
+                failed = true
+            } else {
+                showActive = true
+            }
+        }
     }
 }
