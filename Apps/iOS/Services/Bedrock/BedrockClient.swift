@@ -5,7 +5,12 @@ actor BedrockClient {
 
     private let region = "us-west-2"
     private let accountID = "468695259172"
-    private let model = "anthropic.claude-haiku-4-5-20251001-v1:0"
+
+    /// Must be the cross-region INFERENCE PROFILE id, not the bare model id.
+    /// Claude Haiku 4.5 is not offered with on-demand throughput, so invoking
+    /// `anthropic.claude-haiku-4-5-...` directly fails with a ValidationException:
+    /// "Invocation of model ID ... with on-demand throughput isn't supported."
+    private let model = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
 
     struct Credentials {
         let accessKey: String

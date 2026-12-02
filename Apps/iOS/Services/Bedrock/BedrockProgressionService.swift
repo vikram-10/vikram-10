@@ -31,14 +31,21 @@ final class BedrockProgressionService: Sendable {
         Return ONLY the JSON array, no markdown, no commentary.
         """
 
+        // Bedrock is best-effort. Credentials may be unset, the account may not
+        // have model access, or the model may return something unparseable.
+        // In every one of those cases the user must still get a suggestion, so
+        // fall back to the deterministic engine rather than showing nothing.
         guard let raw = try? await BedrockClient.shared.invoke(prompt: prompt, systemPrompt: system) else {
-            return []
+            return offlineSuggestions(context: context)
         }
 
         let cleaned = BedrockJSON.extract(from: raw)
         guard let data = cleaned.data(using: .utf8),
-              let suggestions = try? JSONDecoder().decode([Suggestion].self, from: data)
-        else { return [] }
+              let suggestions = try? JSONDecoder().decode([Suggestion].self, from: data),
+              !suggestions.isEmpty
+        else {
+            return offlineSuggestions(context: context)
+        }
 
         return suggestions.map {
             ConnectivityMessage.ExerciseSuggestion(
@@ -51,6 +58,34 @@ final class BedrockProgressionService: Sendable {
                 rationale: $0.rationale
             )
         }
+    }
+
+    /// Deterministic fallback: ProgressionEngine over the local history.
+    @MainActor
+    func offlineSuggestions(context: ModelContext) -> [ConnectivityMessage.ExerciseSuggestion] {
+        let desc = FetchDescriptor<WorkoutSession>(
+            sortBy: [SortDescriptor(\.startedAt, order: .reverse)]
+        )
+        guard let sessions = try? context.fetch(desc), !sessions.isEmpty else { return [] }
+
+        let records = sessions.prefix(10).map { $0.toSessionRecord() }
+        let exerciseIDs = Set(records.flatMap { $0.sets.map(\.exerciseID) })
+
+        return exerciseIDs.compactMap { id -> ConnectivityMessage.ExerciseSuggestion? in
+            guard let def = ExerciseCatalog.find(id: id) else { return nil }
+            let s = ProgressionEngine.suggest(exercise: def, history: records)
+            guard s.action != .firstTime else { return nil }
+            return ConnectivityMessage.ExerciseSuggestion(
+                exerciseID: s.exerciseID,
+                exerciseName: def.name,
+                weight: s.weight,
+                unit: s.unit.rawValue,
+                repsLow: s.repsLow,
+                repsHigh: s.repsHigh,
+                rationale: s.rationale
+            )
+        }
+        .sorted { $0.exerciseName < $1.exerciseName }
     }
 
     private struct SetHistory: Codable {

@@ -50,7 +50,10 @@ enum SigV4 {
 
         let bodyHash = hex(SHA256.hash(data: body))
         let queryString = url.query ?? ""
-        let canonicalPath = url.path.isEmpty ? "/" : url.path
+        // The canonical URI must be URI-encoded per segment. Bedrock inference
+        // profile ids contain a colon ("...-v1:0"), which AWS expects as %3A;
+        // signing the decoded path yields a SignatureDoesNotMatch 403.
+        let canonicalPath = url.path.isEmpty ? "/" : awsURIEncodePath(url.path)
 
         let canonicalRequest = [method, canonicalPath, queryString, canonicalHeaders, signedHeaders, bodyHash]
             .joined(separator: "\n")
@@ -78,6 +81,31 @@ enum SigV4 {
 
     private static func hex(_ bytes: some Sequence<UInt8>) -> String {
         bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Percent-encodes a path for the SigV4 canonical request, preserving "/".
+    /// AWS treats only A-Z a-z 0-9 - _ . ~ as unreserved; everything else must
+    /// be percent-encoded with uppercase hex.
+    static func awsURIEncodePath(_ path: String) -> String {
+        path.split(separator: "/", omittingEmptySubsequences: false)
+            .map(awsURIEncode)
+            .joined(separator: "/")
+    }
+
+    static func awsURIEncode(_ s: some StringProtocol) -> String {
+        var out = ""
+        for byte in Array(s.utf8) {
+            let c = Character(UnicodeScalar(byte))
+            if (byte >= 0x41 && byte <= 0x5A)      // A-Z
+                || (byte >= 0x61 && byte <= 0x7A)  // a-z
+                || (byte >= 0x30 && byte <= 0x39)  // 0-9
+                || c == "-" || c == "_" || c == "." || c == "~" {
+                out.append(c)
+            } else {
+                out += String(format: "%%%02X", byte)
+            }
+        }
+        return out
     }
 }
 
