@@ -22,7 +22,7 @@ actor NutritionService {
         let system = "You are a nutrition expert. Return only valid JSON with calorie and macro estimates."
 
         guard let raw = try? await BedrockClient.shared.invoke(prompt: prompt, systemPrompt: system),
-              let data = raw.data(using: .utf8),
+              let data = BedrockJSON.extract(from: raw).data(using: .utf8),
               let macros = try? JSONDecoder().decode(MacroResult.self, from: data)
         else { return }
 

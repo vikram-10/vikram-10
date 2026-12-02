@@ -35,7 +35,8 @@ final class BedrockProgressionService: Sendable {
             return []
         }
 
-        guard let data = raw.data(using: .utf8),
+        let cleaned = BedrockJSON.extract(from: raw)
+        guard let data = cleaned.data(using: .utf8),
               let suggestions = try? JSONDecoder().decode([Suggestion].self, from: data)
         else { return [] }
 

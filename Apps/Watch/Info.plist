@@ -20,6 +20,10 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Milo reads your heart rate and step count to track workout intensity and your daily activity goal.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Milo saves your lifting sessions to Health so your workouts and calories appear alongside your other activity.</string>
 	<key>WKApplication</key>
 	<true/>
 	<key>WKCompanionAppBundleIdentifier</key>
