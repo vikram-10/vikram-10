@@ -4,6 +4,7 @@ import LiftCore
 struct ActiveWorkoutView: View {
     @Environment(WorkoutController.self) private var controller
     @State private var showExercisePicker = false
+    @State private var showVoiceEntry = false
     @State private var showFinishConfirm = false
 
     var body: some View {
@@ -32,6 +33,9 @@ struct ActiveWorkoutView: View {
         }
         .sheet(isPresented: $showExercisePicker) {
             NavigationStack { ExercisePickerView() }
+        }
+        .sheet(isPresented: $showVoiceEntry) {
+            NavigationStack { VoiceSetEntryView() }
         }
         .confirmationDialog("End workout?", isPresented: $showFinishConfirm) {
             Button("Finish", role: .destructive) {
@@ -65,15 +69,25 @@ struct ActiveWorkoutView: View {
             Spacer()
 
             // Actions
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Button {
-                    showExercisePicker = true
+                    showVoiceEntry = true
                 } label: {
-                    Label("Add", systemImage: "plus")
+                    Label("Say", systemImage: "mic.fill")
                         .font(.subheadline)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(.green)
+                .handGestureShortcut(.primaryAction)
+
+                Button {
+                    showExercisePicker = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.subheadline)
+                }
+                .buttonStyle(.bordered)
                 .tint(.blue)
 
                 Button {

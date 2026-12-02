@@ -18,6 +18,7 @@ public enum ConnectivityMessage {
         public let unit: String
         public let reps: Int
         public let isWarmup: Bool
+        public let source: String
         public let performedAt: Date
     }
     public struct WorkoutEnded: Codable, Sendable {

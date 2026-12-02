@@ -40,6 +40,7 @@ final class WorkoutController {
         let unit: Units
         let reps: Int
         let isWarmup: Bool
+        let source: SetSource
         let order: Int
         let performedAt: Date
     }
@@ -72,7 +73,7 @@ final class WorkoutController {
         phase = .armed(exerciseID: exerciseID, exerciseName: exerciseName, weight: weight, unit: unit)
     }
 
-    func commitSet(reps: Int, isWarmup: Bool = false, restSeconds: Int = 90) {
+    func commitSet(reps: Int, isWarmup: Bool = false, restSeconds: Int = 90, source: SetSource = .tap) {
         guard case .armed(let exerciseID, let exerciseName, let weight, let unit) = phase else { return }
         let entry = LogSetEntry(
             id: UUID().uuidString,
@@ -82,6 +83,7 @@ final class WorkoutController {
             unit: unit,
             reps: reps,
             isWarmup: isWarmup,
+            source: source,
             order: sessionSets.count,
             performedAt: Date()
         )
@@ -97,6 +99,7 @@ final class WorkoutController {
             unit: unit.rawValue,
             reps: reps,
             isWarmup: isWarmup,
+            source: source.rawValue,
             performedAt: entry.performedAt
         ))
 

@@ -68,7 +68,7 @@ final class PhoneConnectivityService: NSObject, WCSessionDelegate {
                     unit: Units(rawValue: msg.unit) ?? .lb,
                     reps: msg.reps,
                     isWarmup: msg.isWarmup,
-                    source: .tap,
+                    source: SetSource(rawValue: msg.source) ?? .tap,
                     performedAt: msg.performedAt
                 )
                 set.session = session
