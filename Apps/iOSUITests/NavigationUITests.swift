@@ -91,6 +91,19 @@ final class NavigationUITests: XCTestCase {
                       "connection test missing — users need a way to verify their key")
     }
 
+    func testMakeARoutineFromATemplate() {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Make a routine'")).firstMatch.tap()
+        let template = app.buttons["Push Day"]
+        XCTAssertTrue(template.waitForExistence(timeout: 10), "Templates missing")
+        template.tap()
+        XCTAssertTrue(app.staticTexts["Bench Press"].waitForExistence(timeout: 10), "Template has no exercises")
+        snap("07-routine-editor")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Push Day"].waitForExistence(timeout: 10), "Routine missing from Today")
+        snap("08-today-routines")
+    }
+
     func testAllTabsReachable() {
         for tab in ["Today", "History", "Progress", "Exercises", "Settings"] {
             app.tabBars.buttons[tab].tap()

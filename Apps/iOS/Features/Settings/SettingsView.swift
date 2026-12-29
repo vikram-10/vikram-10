@@ -173,6 +173,7 @@ struct SettingsView: View {
                     LabeledContent("Version", value: appVersion)
                 }
             }
+            .warmBackground()
             .navigationTitle("Settings")
         }
     }

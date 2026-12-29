@@ -8,6 +8,7 @@ struct ActiveWorkoutView: View {
     var body: some View {
         @Bindable var controller = controller
         content
+            .glow(glow)
             .animation(DS.Motion.expressive, value: controller.flow.phase)
             .overlay(alignment: .top) { noticeBanner }
             .sheet(isPresented: $controller.wantsMic) {
@@ -47,9 +48,19 @@ struct ActiveWorkoutView: View {
                 .padding(.horizontal, DS.Space.md)
                 .padding(.vertical, DS.Space.sm)
                 .frame(maxWidth: .infinity)
-                .background(Color(white: 0.17), in: RoundedRectangle(cornerRadius: DS.Radius.lg))
+                .background(DS.Surface.quiet, in: RoundedRectangle(cornerRadius: DS.Radius.lg))
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .accessibilityAddTraits(.updatesFrequently)
+        }
+    }
+
+    /// Each phase has its own light, so a glance says where you are.
+    private var glow: Color {
+        switch controller.flow.phase {
+        case .armed: controller.tension.hasReachedTarget ? DS.Fill.sun : DS.Fill.apricot
+        case .confirming: DS.Fill.mint
+        case .resting: DS.Fill.lilac
+        case .idle, .ready: DS.Fill.coral
         }
     }
 
@@ -103,13 +114,13 @@ struct ReadyView: View {
                 if let why = controller.flow.guidance[next.exerciseID]?.headline, !why.isEmpty {
                     Text(why)
                         .font(DS.WatchType.label)
-                        .foregroundStyle(DS.Palette.accent)
+                        .foregroundStyle(DS.Palette.good)
                         .lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(DS.Space.xs)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.lg))
+            .background(DS.Surface.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg))
         }
         .buttonStyle(.plain)
         .accessibilityHint("Starts the set")
@@ -151,6 +162,10 @@ private struct FinishButton: ViewModifier {
 }
 
 extension View {
+    /// Coloured light falling from the top of the screen.
+    func glow(_ color: Color) -> some View {
+        containerBackground(LinearGradient(colors: [color.opacity(0.38), .black], startPoint: .top, endPoint: .center), for: .navigation)
+    }
     func finishButton() -> some View { modifier(FinishButton()) }
 }
 
@@ -173,8 +188,8 @@ struct MicButton: View {
             .frame(maxWidth: .infinity, minHeight: 28)
         }
         .buttonStyle(.borderedProminent)
-        .tint(DS.Palette.accent)
-        .foregroundStyle(.black)
+        .tint(DS.Fill.apricot)
+        .foregroundStyle(DS.Fill.ink)
         .accessibilityLabel(label ?? "Speak")
     }
 }
@@ -209,7 +224,7 @@ struct MainButton: View {
                 .frame(maxWidth: .infinity, minHeight: 28)
         }
         .buttonStyle(.borderedProminent)
-        .tint(DS.Palette.accent)
-        .foregroundStyle(.black)
+        .tint(DS.Fill.apricot)
+        .foregroundStyle(DS.Fill.ink)
     }
 }

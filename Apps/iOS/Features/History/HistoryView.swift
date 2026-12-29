@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import LiftCore
 import LiftData
 
 struct HistoryView: View {
@@ -7,119 +8,120 @@ struct HistoryView: View {
     @Environment(\.modelContext) private var context
     @State private var addingSession = false
 
+    /// Newest month first.
+    private var months: [(start: Date, sessions: [WorkoutSession])] {
+        let calendar = Calendar.current
+        return Dictionary(grouping: sessions) { calendar.dateInterval(of: .month, for: $0.startedAt)?.start ?? $0.startedAt }
+            .map { ($0.key, $0.value) }
+            .sorted { $0.0 > $1.0 }
+    }
+
     var body: some View {
         NavigationStack {
             Group {
                 if sessions.isEmpty {
-                    ContentUnavailableView(
-                        "No Workouts Yet",
-                        systemImage: "clock.arrow.circlepath",
-                        description: Text("Your logged sessions will appear here.")
-                    )
+                    FriendlyEmpty(title: "Nothing here yet",
+                                  message: "Your workouts will collect here, one at a time.",
+                                  symbol: "calendar")
                 } else {
                     List {
-                        ForEach(sessions) { session in
-                            NavigationLink(destination: SessionDetailView(session: session)) {
-                                SessionRow(session: session)
+                        ForEach(months, id: \.start) { month in
+                            Section {
+                                ForEach(month.sessions) { session in
+                                    NavigationLink { SessionDetailView(session: session) } label: { SessionCard(session: session) }
+                                        .navigationLinkIndicatorVisibility(.hidden)
+                                }
+                                .onDelete { offsets in offsets.map { month.sessions[$0] }.forEach(context.delete) }
+                                .listRowInsets(EdgeInsets(top: 5, leading: DS.Space.lg, bottom: 5, trailing: DS.Space.lg))
+                                .listRowSeparator(.hidden)
+                                .listRowBackground(Color.clear)
+                            } header: {
+                                Text(month.start.formatted(.dateTime.month(.wide).year()))
+                                    .font(DS.PhoneType.value)
+                                    .foregroundStyle(.primary)
                             }
                         }
-                        .onDelete(perform: deleteSessions)
                     }
-                    .listStyle(.insetGrouped)
+                    .listStyle(.plain)
+                    .warmBackground()
                     .animation(DS.Motion.standard, value: sessions.count)
                 }
             }
             .navigationTitle("History")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { addingSession = true } label: {
-                        Label("Add Session", systemImage: "plus")
-                    }
-                }
-                ToolbarItem(placement: .navigationBarLeading) {
-                    if !sessions.isEmpty { EditButton() }
+                    Button { addingSession = true } label: { Label("Add workout", systemImage: "plus") }
                 }
             }
-            .sheet(isPresented: $addingSession) {
-                AddSessionView()
-            }
+            .sheet(isPresented: $addingSession) { AddSessionView() }
         }
-    }
-
-    private func deleteSessions(at offsets: IndexSet) {
-        for i in offsets { context.delete(sessions[i]) }
     }
 }
 
-/// A session at a glance: when, how much work, and which lifts.
-/// Volume is the honest one-number summary of a session's size.
-private struct SessionRow: View {
+/// A workout at a glance: when, which lifts, how much.
+struct SessionCard: View {
     let session: WorkoutSession
 
-    private var workingSets: [LoggedSet] {
-        (session.sets ?? []).filter { !$0.isWarmup }
-    }
+    private var working: [LoggedSet] { (session.sets ?? []).filter { !$0.isWarmup }.sorted { $0.order < $1.order } }
 
-    private var volume: Double {
-        workingSets.reduce(0) { $0 + $1.weight * Double($1.reps) }
-    }
-
-    private var exerciseSummary: String {
-        var names: [String] = []
-        for set in workingSets {
-            let name = ExerciseCatalog.find(id: set.exerciseID)?.shortName ?? set.exerciseID
-            if !names.contains(name) { names.append(name) }
+    /// Each lift once, with its heaviest set.
+    private var lifts: [(name: String, sets: Int, best: String)] {
+        var order: [String] = []
+        for set in working where !order.contains(set.exerciseID) { order.append(set.exerciseID) }
+        return order.compactMap { id in
+            let sets = working.filter { $0.exerciseID == id }
+            guard let best = sets.max(by: { ($0.weight, $0.reps) < ($1.weight, $1.reps) }) else { return nil }
+            let load = best.weight > 0 ? "\(ProgressionEngine.format(best.weight)) \(best.unit) × " : ""
+            return (ExerciseCatalog.find(id: id)?.shortName ?? id, sets.count, "\(load)\(best.reps)")
         }
-        guard !names.isEmpty else { return "No sets logged" }
-        return names.count <= 2
-            ? names.joined(separator: " · ")
-            : "\(names[0]) · \(names[1]) +\(names.count - 2)"
+    }
+
+    private var day: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(session.startedAt) { return "Today" }
+        if calendar.isDateInYesterday(session.startedAt) { return "Yesterday" }
+        return session.startedAt.formatted(.dateTime.weekday(.wide).day().month())
+    }
+
+    private var summary: String {
+        var parts = ["\(working.count) \(working.count == 1 ? "set" : "sets")"]
+        if let end = session.endedAt {
+            let minutes = Int(end.timeIntervalSince(session.startedAt)) / 60
+            if minutes > 0 { parts.append(minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes) min") }
+        }
+        return parts.joined(separator: " · ")
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.xs) {
+        VStack(alignment: .leading, spacing: DS.Space.md) {
             HStack(alignment: .firstTextBaseline) {
-                Text(session.startedAt.formatted(date: .abbreviated, time: .omitted))
-                    .font(DS.PhoneType.body.weight(.semibold))
+                Text(day).font(DS.PhoneType.value)
                 Spacer()
                 if session.endedAt == nil {
-                    Text("LIVE")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(DS.Palette.accent)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(DS.Palette.accent.opacity(0.15), in: Capsule())
+                    Text("Live")
+                        .font(DS.PhoneType.caption.weight(.bold))
+                        .foregroundStyle(DS.Fill.ink)
+                        .padding(.horizontal, DS.Space.md)
+                        .padding(.vertical, DS.Space.xs)
+                        .background(DS.Fill.mint, in: Capsule())
+                } else {
+                    Text(summary).font(DS.PhoneType.caption).foregroundStyle(.secondary)
                 }
             }
-
-            Text(exerciseSummary)
-                .font(DS.PhoneType.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-
-            HStack(spacing: DS.Space.md) {
-                Label("\(workingSets.count)", systemImage: "list.bullet")
-                if volume > 0 {
-                    Label(volumeText, systemImage: "scalemass")
-                }
-                if let end = session.endedAt {
-                    Label(durationText(end), systemImage: "clock")
+            if lifts.isEmpty {
+                Text("No sets yet").font(DS.PhoneType.label).foregroundStyle(.secondary)
+            }
+            ForEach(lifts, id: \.name) { lift in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(lift.name).font(DS.PhoneType.label)
+                    Text("\(lift.sets)×").font(DS.PhoneType.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Text(lift.best).font(DS.PhoneType.label.weight(.semibold)).monospacedDigit()
                 }
             }
-            .font(DS.PhoneType.caption)
-            .foregroundStyle(.tertiary)
-            .labelStyle(.titleAndIcon)
         }
-        .padding(.vertical, DS.Space.xs)
-    }
-
-    private var volumeText: String {
-        volume >= 1000 ? String(format: "%.1fk", volume / 1000) : String(format: "%.0f", volume)
-    }
-
-    private func durationText(_ end: Date) -> String {
-        let minutes = Int(end.timeIntervalSince(session.startedAt)) / 60
-        return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
+        .card()
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -131,22 +133,24 @@ private struct AddSessionView: View {
     var body: some View {
         NavigationStack {
             Form {
-                DatePicker("Date", selection: $date)
+                DatePicker("When", selection: $date, in: ...Date())
             }
-            .navigationTitle("New Session")
+            .warmBackground()
+            .navigationTitle("Add workout")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
-                        let s = WorkoutSession(startedAt: date)
-                        context.insert(s)
+                        // Entered after the fact, so it is already over.
+                        let session = WorkoutSession(startedAt: date)
+                        session.endedAt = date
+                        context.insert(session)
                         dismiss()
                     }
                 }
             }
         }
+        .presentationDetents([.medium])
     }
 }

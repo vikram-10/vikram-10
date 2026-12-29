@@ -3,148 +3,110 @@ import SwiftData
 import LiftData
 import LiftCore
 
+/// One workout: what you lifted first, the paperwork last.
 struct SessionDetailView: View {
     @Bindable var session: WorkoutSession
     @Environment(\.modelContext) private var context
     @State private var addingSet = false
+    @State private var editing: LoggedSet?
 
-    private var sortedSets: [LoggedSet] {
-        (session.sets ?? []).sorted { $0.order < $1.order }
+    private var sortedSets: [LoggedSet] { (session.sets ?? []).sorted { $0.order < $1.order } }
+
+    private var lifts: [(id: String, sets: [LoggedSet])] {
+        var order: [String] = []
+        for set in sortedSets where !order.contains(set.exerciseID) { order.append(set.exerciseID) }
+        return order.map { id in (id, sortedSets.filter { $0.exerciseID == id }) }
     }
 
-    private var setsByExercise: [(String, [LoggedSet])] {
-        var grouped: [(String, [LoggedSet])] = []
-        var seen: [String: Int] = [:]
-        for set in sortedSets {
-            let name = ExerciseCatalog.find(id: set.exerciseID)?.shortName ?? set.exerciseID
-            if let idx = seen[name] {
-                grouped[idx].1.append(set)
-            } else {
-                seen[name] = grouped.count
-                grouped.append((name, [set]))
-            }
-        }
-        return grouped
+    private var volume: Double {
+        sortedSets.filter { !$0.isWarmup }.reduce(0) { $0 + $1.weight * Double($1.reps) }
     }
 
     var body: some View {
         List {
-            Section("Info") {
-                DatePicker("Started", selection: $session.startedAt)
-                if session.endedAt != nil {
-                    DatePicker("Ended", selection: Binding(
-                        get: { session.endedAt ?? session.startedAt },
-                        set: { session.endedAt = $0 }
-                    ))
+            Section {
+                HStack {
+                    MetricView(value: "\(sortedSets.filter { !$0.isWarmup }.count)", label: "sets")
+                    MetricView(value: volume >= 1000 ? String(format: "%.1fk", volume / 1000) : String(format: "%.0f", volume),
+                               label: "\(sortedSets.first?.unit ?? "lb") moved")
+                    if let end = session.endedAt, end > session.startedAt {
+                        MetricView(value: "\(Int(end.timeIntervalSince(session.startedAt)) / 60)", label: "minutes")
+                    }
                 }
-                TextField("Notes", text: $session.notes, axis: .vertical)
-                    .lineLimit(2...4)
+                .foregroundStyle(DS.Fill.ink)
+                .environment(\.colorScheme, .light)
+                .padding(.vertical, DS.Space.sm)
+                .listRowBackground(DS.Fill.apricot)
             }
 
-            ForEach(setsByExercise, id: \.0) { exerciseName, sets in
+            ForEach(lifts, id: \.id) { lift in
                 Section {
-                    ForEach(sets) { set in
-                        SetRow(set: set)
+                    ForEach(lift.sets) { set in
+                        Button { editing = set } label: { SetRow(set: set) }.buttonStyle(.plain)
                     }
-                    .onDelete { offsets in
-                        deleteSets(sets, at: offsets)
-                    }
+                    .onDelete { offsets in offsets.map { lift.sets[$0] }.forEach(context.delete) }
                 } header: {
-                    HStack {
-                        Text(exerciseName)
-                        Spacer()
-                        Text(volumeText(for: sets))
-                            .font(DS.PhoneType.caption)
-                            .foregroundStyle(.tertiary)
-                    }
+                    Text(ExerciseCatalog.find(id: lift.id)?.shortName ?? lift.id)
+                        .font(DS.PhoneType.value).foregroundStyle(.primary).textCase(nil)
                 }
             }
+
+            Section {
+                DatePicker("Started", selection: $session.startedAt)
+                if session.endedAt != nil {
+                    DatePicker("Ended", selection: Binding(get: { session.endedAt ?? session.startedAt },
+                                                           set: { session.endedAt = $0 }),
+                               in: session.startedAt...)
+                }
+                TextField("How did it feel?", text: $session.notes, axis: .vertical).lineLimit(2...4)
+            }
         }
-        .navigationTitle(session.startedAt.formatted(date: .abbreviated, time: .omitted))
+        .font(DS.PhoneType.body)
+        .warmBackground()
+        .navigationTitle(session.startedAt.formatted(.dateTime.weekday(.wide).day().month()))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { addingSet = true } label: {
-                    Label("Add Set", systemImage: "plus")
-                }
+                Button { addingSet = true } label: { Label("Add set", systemImage: "plus") }
             }
         }
-        .sheet(isPresented: $addingSet) {
-            AddSetView(session: session)
-        }
-    }
-
-    private func volumeText(for sets: [LoggedSet]) -> String {
-        let v = sets.filter { !$0.isWarmup }.reduce(0) { $0 + $1.weight * Double($1.reps) }
-        guard v > 0 else { return "" }
-        return v >= 1000 ? String(format: "%.1fk", v / 1000) : String(format: "%.0f", v)
-    }
-
-    private func deleteSets(_ sets: [LoggedSet], at offsets: IndexSet) {
-        for i in offsets { context.delete(sets[i]) }
+        .sheet(isPresented: $addingSet) { SetEditor(session: session, set: nil) }
+        .sheet(item: $editing) { SetEditor(session: session, set: $0) }
     }
 }
 
 struct SetRow: View {
-    @Bindable var set: LoggedSet
+    let set: LoggedSet
 
-    private var weightText: String {
-        let w = set.weight
-        let n = w.rounded() == w ? String(format: "%.0f", w) : String(format: "%.1f", w)
-        return "\(n) \(set.unit)"
-    }
-
-    /// Eccentric is the number worth surfacing: it's the one lifters rush.
-    private var tempoText: String? {
-        guard let ecc = set.eccentricAvg, ecc > 0 else { return nil }
-        return String(format: "%.1fs ecc", ecc)
-    }
-
-    private var sourceIcon: String {
-        switch set.sourceEnum {
-        case .voice: "mic.fill"
-        case .siri: "waveform"
-        case .motion: "sensor.fill"
-        case .backfill: "square.and.pencil"
-        case .tap: "hand.tap.fill"
-        }
+    /// Reps times the average rep, which is what the Watch timed.
+    private var tension: Int? {
+        guard let up = set.concentricAvg, let down = set.eccentricAvg, up + down > 0 else { return nil }
+        return Int(((up + down) * Double(set.reps)).rounded())
     }
 
     var body: some View {
-        HStack(spacing: DS.Space.sm) {
-            Text(weightText)
+        HStack(alignment: .firstTextBaseline, spacing: DS.Space.sm) {
+            Text(set.weight > 0 ? "\(ProgressionEngine.format(set.weight)) \(set.unit) × \(set.reps)" : "\(set.reps) reps")
                 .font(DS.PhoneType.value)
                 .monospacedDigit()
-            Text("×")
-                .font(DS.PhoneType.label)
-                .foregroundStyle(.tertiary)
-            Text("\(set.reps)")
-                .font(DS.PhoneType.value)
-                .monospacedDigit()
-
             if set.isWarmup {
-                Text("WARMUP")
-                    .font(.caption2.weight(.semibold))
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(DS.Palette.caution.opacity(0.18), in: Capsule())
-                    .foregroundStyle(DS.Palette.caution)
+                Text("Warmup")
+                    .font(DS.PhoneType.caption.weight(.semibold))
+                    .foregroundStyle(DS.Fill.ink)
+                    .padding(.horizontal, DS.Space.sm)
+                    .padding(.vertical, 2)
+                    .background(DS.Fill.sun, in: Capsule())
             }
-
             Spacer()
-
-            if let tempo = tempoText {
-                Text(tempo)
+            if let tension {
+                Label("\(tension)s", systemImage: "timer")
                     .font(DS.PhoneType.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("\(tension) seconds under tension")
             }
-
-            Image(systemName: sourceIcon)
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-                .accessibilityLabel(set.sourceEnum.rawValue)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, DS.Space.xs)
+        .contentShape(Rectangle())
+        .accessibilityHint("Edits this set")
     }
 }

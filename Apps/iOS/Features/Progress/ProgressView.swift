@@ -32,11 +32,9 @@ struct ProgressTabView: View {
         NavigationStack {
             Group {
                 if trackedExercises.isEmpty {
-                    ContentUnavailableView(
-                        "No Progress Yet",
-                        systemImage: "chart.line.uptrend.xyaxis",
-                        description: Text("Log a few sessions and your strength trend will appear here.")
-                    )
+                    FriendlyEmpty(title: "Your story starts soon",
+                                  message: "After two workouts, you’ll see your strength climb here.",
+                                  symbol: "chart.line.uptrend.xyaxis", color: DS.Fill.mint)
                 } else {
                     content
                 }
@@ -53,38 +51,56 @@ struct ProgressTabView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Space.lg) {
                 exercisePicker
-                direction
-                rangePicker
 
                 if points.count >= 2 {
+                    story
                     chart
                     statsRow
                 } else if points.count == 1 {
                     singleSessionNote
+                    rangePicker
                 } else {
                     Text("No sets for this exercise in this range.")
                         .font(DS.PhoneType.label)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, DS.Space.xl)
+                    rangePicker
                 }
             }
-            .padding(DS.Space.lg)
+            .padding(.horizontal, DS.Space.lg)
+            .padding(.bottom, DS.Space.xl)
         }
+        .warmBackground()
         .animation(DS.Motion.standard, value: selectedExerciseID)
         .animation(DS.Motion.standard, value: range)
     }
 
-    /// Which way this lift is heading, and what to do about it.
-    @ViewBuilder
-    private var direction: some View {
-        if let s = suggestions.first(where: { $0.exerciseID == selectedExerciseID }),
-           let exercise = ExerciseCatalog.find(id: s.exerciseID) {
-            SuggestionRow(exercise: exercise, suggestion: s)
-                .padding(DS.Space.md)
-                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: DS.Radius.md))
+    /// The chart's answer in words.
+    private var story: some View {
+        let up = change > 0.5
+        return ZStack(alignment: .trailing) {
+            LivingPebble(color: up ? DS.Fill.sun : DS.Fill.coral, breath: 0.08)
+                .frame(width: 130, height: 130)
+                .offset(x: 34, y: 26)
+            VStack(alignment: .leading, spacing: DS.Space.xs) {
+                Text(up ? "You’re \(format(change)) \(unitSymbol) stronger" : change < -0.5 ? "A small step back" : "Holding steady")
+                    .font(DS.PhoneType.title)
+                Text(up ? "on \(exerciseName) since \((points.first?.date ?? Date()).formatted(.dateTime.month(.wide).day()))"
+                        : "Rest, eat, go again. Your next weight allows for it.")
+                    .font(DS.PhoneType.label)
+            }
+            .foregroundStyle(DS.Fill.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.trailing, 60)
+            .padding(DS.Space.lg)
         }
+        .background((up ? DS.Fill.mint : DS.Fill.lilac).gradient)
+        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
     }
+
+    private var exerciseName: String { selectedExerciseID.flatMap { ExerciseCatalog.find(id: $0)?.shortName.lowercased() } ?? "this lift" }
+    private var unitSymbol: String { suggestions.first { $0.exerciseID == selectedExerciseID }?.unit.symbol ?? "lb" }
 
     // MARK: - Controls
 
@@ -92,22 +108,7 @@ struct ProgressTabView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: DS.Space.sm) {
                 ForEach(trackedExercises, id: \.id) { ex in
-                    let selected = ex.id == selectedExerciseID
-                    Button {
-                        selectedExerciseID = ex.id
-                    } label: {
-                        Text(ex.shortName)
-                            .font(DS.PhoneType.label.weight(selected ? .semibold : .regular))
-                            .padding(.horizontal, DS.Space.md)
-                            .padding(.vertical, DS.Space.sm)
-                            .background(
-                                Capsule().fill(selected
-                                    ? DS.Palette.accent.opacity(0.18)
-                                    : Color.secondary.opacity(0.10))
-                            )
-                            .foregroundStyle(selected ? DS.Palette.accent : .primary)
-                    }
-                    .buttonStyle(.plain)
+                    Chip(title: ex.shortName, isOn: ex.id == selectedExerciseID) { selectedExerciseID = ex.id }
                 }
             }
         }
@@ -124,15 +125,15 @@ struct ProgressTabView: View {
 
     private var chart: some View {
         VStack(alignment: .leading, spacing: DS.Space.sm) {
-            Text("Estimated 1RM")
-                .font(DS.PhoneType.label)
+            Text("Estimated one-rep max, \(unitSymbol)")
+                .font(DS.PhoneType.caption)
                 .foregroundStyle(.secondary)
 
             Chart(points) { p in
                 AreaMark(x: .value("Date", p.date), y: .value("e1RM", p.oneRM))
                     .foregroundStyle(
                         .linearGradient(
-                            colors: [DS.Palette.accent.opacity(0.28), DS.Palette.accent.opacity(0.02)],
+                            colors: [DS.Fill.apricot.opacity(0.45), DS.Fill.apricot.opacity(0.03)],
                             startPoint: .top, endPoint: .bottom)
                     )
                     .interpolationMethod(.monotone)
@@ -152,21 +153,22 @@ struct ProgressTabView: View {
             // Without this the AreaMark gradient paints past the frame and
             // tints everything below the chart.
             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.sm))
+            rangePicker
         }
+        .card()
     }
 
     private var statsRow: some View {
         HStack(spacing: DS.Space.sm) {
-            MetricView(value: format(points.last?.oneRM ?? 0), label: "current e1RM",
-                       tint: DS.Palette.accent)
+            MetricView(value: format(points.last?.oneRM ?? 0), label: "now",
+                       tint: DS.Palette.good)
             Divider().frame(height: 34)
             MetricView(value: format(points.map(\.oneRM).max() ?? 0), label: "best")
             Divider().frame(height: 34)
             MetricView(value: changeText, label: "change",
-                       tint: change >= 0 ? DS.Palette.accent : DS.Palette.destructive)
+                       tint: change >= 0 ? DS.Palette.good : DS.Palette.destructive)
         }
-        .padding(.vertical, DS.Space.md)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: DS.Radius.md))
+        .card()
     }
 
     private var singleSessionNote: some View {
@@ -177,8 +179,7 @@ struct ProgressTabView: View {
         }
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(DS.Space.md)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: DS.Radius.md))
+        .card()
     }
 
     // MARK: - Data

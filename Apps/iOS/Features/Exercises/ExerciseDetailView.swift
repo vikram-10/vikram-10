@@ -25,14 +25,8 @@ struct ExerciseDetailView: View {
         List {
             if let suggestion {
                 Section("Next time") {
-                    VStack(alignment: .leading, spacing: DS.Space.xs) {
-                        Text(suggestion.displayLine)
-                            .font(DS.PhoneType.value)
-                            .foregroundStyle(DS.Palette.accent)
-                        Text(suggestion.rationale)
-                            .font(DS.PhoneType.label)
-                            .foregroundStyle(.secondary)
-                    }
+                    SuggestionCard(exercise: exercise, suggestion: suggestion)
+                        .listRowInsets(EdgeInsets())
                 }
             }
 
@@ -45,6 +39,14 @@ struct ExerciseDetailView: View {
                         value: Binding(get: { rest ?? allPrefs.first?.defaultRestSeconds ?? 120 },
                                        set: { value in change { $0.restSeconds = value } }),
                         in: 30...600, step: 15)
+                Stepper(value: Binding(get: { tension }, set: { value in change { $0.tensionSeconds = value } }),
+                        in: TimeUnderTension.allowed, step: 5) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Time under tension: \(tension)s")
+                        Text("Your Watch taps you when a set reaches this.")
+                            .font(DS.PhoneType.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Picker("Unit", selection: Binding(get: { settings?.unitOverrideEnum },
                                                   set: { value in change { $0.unitOverride = value?.rawValue } })) {
                     Text("As logged").tag(Units?.none)
@@ -53,7 +55,7 @@ struct ExerciseDetailView: View {
             } header: {
                 Text("Your targets")
             } footer: {
-                Text("Hit \(high) reps on every working set and Spotter adds \(ProgressionEngine.format(increment)) \(unit.symbol) next time.")
+                Text("Hit \(high) reps on every working set and Spotter adds \(ProgressionEngine.format(increment)) \(unit.symbol) next time. No tension time is proven best, so the default follows your rep range at a steady pace.")
             }
 
             Section {
@@ -78,6 +80,8 @@ struct ExerciseDetailView: View {
                 LabeledContent("Muscles", value: exercise.primaryMuscles.joined(separator: ", "))
             }
         }
+        .font(DS.PhoneType.body)
+        .warmBackground()
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: refresh)
@@ -90,6 +94,7 @@ struct ExerciseDetailView: View {
     private var high: Int { settings?.repRangeHigh ?? exercise.defaultRepRangeHigh }
     private var increment: Double { settings?.increment ?? ProgressionEngine.defaultIncrement(for: exercise, unit: unit) }
     private var rest: Int? { settings?.restSeconds }
+    private var tension: Int { settings?.tensionSeconds ?? TimeUnderTension.defaultTarget(repsLow: low, repsHigh: high) }
 
     private func edit<V>(_ path: ReferenceWritableKeyPath<ExerciseSettings, V>, _ current: V) -> Binding<V> {
         Binding(get: { current }, set: { value in change { $0[keyPath: path] = value } })

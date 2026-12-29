@@ -29,9 +29,9 @@ struct WorkoutSummaryView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: DS.Space.md) {
-                Label("Workout saved", systemImage: "checkmark.circle.fill")
+                Label("Nice work", systemImage: "checkmark.circle.fill")
                     .font(DS.WatchType.title)
-                    .foregroundStyle(DS.Palette.accent)
+                    .foregroundStyle(DS.Palette.good)
                     .symbolEffect(.bounce, value: appeared)
 
                 HStack(spacing: DS.Space.xs) {
@@ -44,7 +44,7 @@ struct WorkoutSummaryView: View {
                     }
                 }
                 .padding(.vertical, DS.Space.sm)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.md))
+                .background(DS.Surface.card, in: RoundedRectangle(cornerRadius: DS.Radius.md))
 
                 VStack(spacing: DS.Space.xs) {
                     ForEach(lifts, id: \.name) { lift in
@@ -62,6 +62,7 @@ struct WorkoutSummaryView: View {
             }
             .padding(.horizontal, DS.Space.xs)
         }
+        .glow(DS.Fill.mint)
         .onAppear { appeared = true }
     }
 

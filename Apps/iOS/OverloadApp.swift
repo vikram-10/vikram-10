@@ -44,22 +44,32 @@ struct OverloadApp: App {
 }
 
 struct RootView: View {
+    // `-startTab 2` opens a tab directly, for looking at one screen.
+    @State private var tab = UserDefaults.standard.integer(forKey: "startTab")
+
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             TodayView()
-                .tabItem { Label("Today", systemImage: "calendar") }
+                .tag(0)
+                .tabItem { Label("Today", systemImage: "sun.max") }
 
             HistoryView()
+                .tag(1)
                 .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
 
             ProgressTabView()
+                .tag(2)
                 .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }
 
             ExercisesView()
+                .tag(3)
                 .tabItem { Label("Exercises", systemImage: "dumbbell") }
 
             SettingsView()
+                .tag(4)
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
+        .tint(DS.Palette.accent)
+        .fontDesign(.rounded)
     }
 }

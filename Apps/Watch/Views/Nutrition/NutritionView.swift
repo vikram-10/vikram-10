@@ -14,7 +14,7 @@ struct NutritionView: View {
         ScrollView {
             VStack(spacing: DS.Space.sm) {
                 ZStack {
-                    ProgressRing(progress: calorieProgress, tint: DS.Palette.nutrition, lineWidth: 6)
+                    ProgressRing(progress: calorieProgress, tint: DS.Fill.mint, lineWidth: 6)
                     VStack(spacing: 0) {
                         Text("\(Int(totals.calories))")
                             .font(DS.WatchType.value)
@@ -38,7 +38,8 @@ struct NutritionView: View {
                         .frame(maxWidth: .infinity, minHeight: 40)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(DS.Palette.nutrition)
+                .tint(DS.Fill.mint)
+                .foregroundStyle(DS.Fill.ink)
                 .handGestureShortcut(.primaryAction)
 
                 if !nutrition.entries.isEmpty {
@@ -53,6 +54,7 @@ struct NutritionView: View {
             }
             .padding(.horizontal, DS.Space.xs)
         }
+        .glow(DS.Fill.mint)
         .navigationTitle("Food")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showInput) {
@@ -112,7 +114,7 @@ private struct EntryRow: View {
         }
         .padding(.horizontal, DS.Space.sm)
         .padding(.vertical, DS.Space.xs)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.sm))
+        .background(DS.Surface.card, in: RoundedRectangle(cornerRadius: DS.Radius.sm))
     }
 }
 
@@ -145,7 +147,8 @@ private struct FoodInputView: View {
                         .frame(maxWidth: .infinity, minHeight: 40)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(DS.Palette.nutrition)
+                .tint(DS.Fill.mint)
+                .foregroundStyle(DS.Fill.ink)
                 .disabled(trimmed.isEmpty)
             }
             .padding(.horizontal, DS.Space.xs)

@@ -57,10 +57,17 @@ struct LiveSetView: View {
         let tension = controller.tension
         let seconds = Int(tension.elapsed(at: now))
         let release = seconds >= Int(tension.target)
-        let tint = release ? DS.Palette.caution : DS.Palette.accent
+        let tint = release ? DS.Fill.sun : DS.Fill.apricot
+        let progress = tension.progress(at: now)
         return HStack(spacing: DS.Space.md) {
             ZStack {
-                ProgressRing(progress: tension.progress(at: now), tint: tint, lineWidth: 7)
+                // Swells to fill the ring as the time builds.
+                LivingPebble(color: tint, wobble: 0.06)
+                    .opacity(0.5)
+                    .padding(7)
+                    .scaleEffect(0.6 + 0.4 * progress)
+                    .animation(.linear(duration: 0.5), value: progress)
+                ProgressRing(progress: progress, tint: tint, lineWidth: 6)
                 Text("\(reps)")
                     .font(DS.WatchType.hero)
                     .monospacedDigit()

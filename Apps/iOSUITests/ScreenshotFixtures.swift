@@ -31,10 +31,12 @@ final class ScreenshotFixtures: XCTestCase {
         snap("p02-history-populated")
 
         // Open the newest session
-        let firstCell = app.cells.firstMatch
-        if firstCell.waitForExistence(timeout: 5) {
+        // The month header is a cell too, so look for a workout.
+        let firstCell = app.buttons.matching(NSPredicate(format: "label CONTAINS ' sets · '")).firstMatch
+        XCTAssertTrue(firstCell.waitForExistence(timeout: 5), "No workouts in History")
+        do {
             firstCell.tap()
-            sleep(1)
+            XCTAssertTrue(app.buttons["Add set"].waitForExistence(timeout: 10), "Workout did not open")
             snap("p03-session-detail")
             app.navigationBars.buttons.firstMatch.tap()
         }

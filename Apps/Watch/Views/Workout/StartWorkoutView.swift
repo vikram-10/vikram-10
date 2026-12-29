@@ -22,11 +22,12 @@ struct StartWorkoutView: View {
                     Button { controller.start(routine: routine) } label: {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(routine.name).font(DS.WatchType.body.weight(.semibold))
-                            Text("\(routine.items.count) exercises")
+                            Text("\(routine.items.count) \(routine.items.count == 1 ? "exercise" : "exercises")")
                                 .font(DS.WatchType.caption)
                                 .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, DS.Space.sm)
                     }
                     .buttonStyle(.bordered)
                 }
@@ -40,6 +41,7 @@ struct StartWorkoutView: View {
             }
             .padding(.horizontal, DS.Space.xs)
         }
+        .glow(DS.Fill.coral)
         .navigationTitle("Spotter")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $controller.wantsMic) {
