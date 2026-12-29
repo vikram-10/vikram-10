@@ -113,12 +113,19 @@ Sensors: armed/active set → `CMBatchedSensorManager` device motion (200 Hz, S8
 
 ## 6. Risks
 
-- **Watch speech** (biggest UX risk). `SFSpeechRecognizer` is not on watchOS (to be confirmed in M0 along with `SpeechAnalyzer`). SwiftUI's system text-input sheet usually needs an extra tap before dictation and has no custom vocabulary → poor on quiet, jargon-heavy utterances.
-- **Rep counting** on fixed-handle machines and very slow lifts will be unreliable; low-confidence path asks for reps. Real tuning needs your recorded sets (M4 → onward).
+Checked against the installed SDKs (Xcode 26.6, iOS/watchOS 26.5) with `scripts/verify_apis.sh` on 2026-12-28.
+
+- **Watch speech** (biggest UX risk). Confirmed: neither `SFSpeechRecognizer` nor `SpeechAnalyzer` is on watchOS. The Watch records, the phone transcribes on device with the lifter's exercise names as hints, and the system dictation sheet is the fallback.
+- **Not on watchOS either:** `FoundationModels` (the guesser asks the phone) and `Compression` (use `NSData.compressed`).
+- **Present as assumed:** `CMBatchedSensorManager`, `handGestureShortcut`, workout mirroring and `startWatchApp`, `CLMonitor`.
+- **Batched motion arrives about once a second**, too late for a live count. It records sets; `CMMotionManager` at 100 Hz does the counting.
+- **`StartWorkoutIntent` must open the app**, so the iPhone uses a plain `AppIntent` that launches the Watch.
+- **Framework callbacks trap** if written inside a `@MainActor` type without `@Sendable`: Swift 6 checks the thread at run time, and the simulator never delivers the sample that would show it.
+- **Rep counting** works on speed along the lift, vertical or level. It cannot see lifts where the wrist stays still, such as leg press; those are spoken. Real tuning needs recorded sets.
 - **CloudKit on Watch** syncs opportunistically; mitigated by single-writer + app-context snapshot + dedupe.
 - **Foundation Models** only on Apple-Intelligence iPhones with AI enabled; cloud fallback covers the rest.
 - **free-exercise-db**: dataset is Unlicense (public domain) to my knowledge; image provenance verified before bundling in M6.
-- **Battery**: 200 Hz only during armed sets; 25 Hz between sets; all stopped at workout end.
+- **Battery**: 100–200 Hz only during armed sets; 10 Hz between sets; all stopped at workout end.
 - **Simulator** has no motion/HR; M2/M4 need on-device testing by you.
 
 ## 7. Open questions (decisions that are hard to reverse)

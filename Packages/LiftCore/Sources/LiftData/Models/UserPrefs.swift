@@ -15,7 +15,7 @@ public final class UserPrefs {
 
     public init() {}
 
-    public enum GuesserMode: String {
+    public enum GuesserMode: String, Sendable {
         case ondevice, cloud, off
     }
 

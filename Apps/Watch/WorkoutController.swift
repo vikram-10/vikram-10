@@ -10,7 +10,17 @@ final class WorkoutController {
 
     struct Summary: Equatable {
         let duration: TimeInterval
-        let setCount: Int
+        /// Movement that looked like a set but was never logged.
+        var missed: [MissedSet] = []
+    }
+
+    struct MissedSet: Equatable, Identifiable {
+        let id = UUID()
+        let exercise: ExerciseDef
+        let weight: Double
+        let unit: Units
+        let reps: Int
+        let date: Date
     }
 
     /// "The one where I pull the handles down": candidates to say yes or next to.
@@ -58,6 +68,8 @@ final class WorkoutController {
     @ObservationIgnored private var cueClearTask: Task<Void, Never>?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var loggedIDs: Set<String> = []
+    /// Set ID → its motion recording, so a corrected set keeps it.
+    @ObservationIgnored private var recordings: [String: String] = [:]
     @ObservationIgnored private var phrases: PhraseBook?
     @ObservationIgnored private var phraseAliases: [String: String] = [:]
 
@@ -116,7 +128,11 @@ final class WorkoutController {
         let text = command.unresolved ?? command.transcript
         guess = Guess(command: command)
         Task {
-            let found = (try? await LexicalGuesser().guess(text, library: ExerciseCatalog.shared, limit: 5)) ?? []
+            // The phone's model is better at this; alone, the Watch still manages.
+            var found = await connectivity.guess(text).compactMap { ExerciseCatalog.find(id: $0) }
+            if found.isEmpty {
+                found = (try? await LexicalGuesser().guess(text, library: ExerciseCatalog.shared, limit: 5)) ?? []
+            }
             guard guess?.command == command else { return }
             guard !found.isEmpty else {
                 guess = nil
@@ -209,6 +225,7 @@ final class WorkoutController {
         sessionUUID = UUID().uuidString
         sessionStart = Date()
         elapsedSeconds = 0
+        motion.watchForForgottenSets()
         lastTempoSummary = nil
         connectivity.send(ConnectivityMessage.WorkoutStarted(
             sessionUUID: sessionUUID, startedAt: sessionStart, routineID: flow.routine?.id))
@@ -232,7 +249,36 @@ final class WorkoutController {
         Task {
             await health.endSession()
             isSaving = false
-            summary = Summary(duration: ended.timeIntervalSince(sessionStart), setCount: flow.sets.count)
+            summary = Summary(duration: ended.timeIntervalSince(sessionStart), missed: missedSets())
+        }
+    }
+
+    /// Assumes a forgotten set was more of whatever came just before it.
+    private func missedSets() -> [MissedSet] {
+        let unexplained = flow.unexplained(motion.forgotten.map(\.date))
+        return motion.forgotten.filter { unexplained.contains($0.date) }.compactMap { burst in
+            let working = flow.sets.filter { !$0.isWarmup }
+            guard let near = working.last(where: { $0.performedAt <= burst.date }) ?? working.first,
+                  let exercise = ExerciseCatalog.find(id: near.exerciseID) else { return nil }
+            return MissedSet(exercise: exercise, weight: near.weight, unit: near.unit, reps: burst.reps, date: burst.date)
+        }
+        .suffix(3)
+    }
+
+    func answer(_ missed: MissedSet, add: Bool) {
+        summary?.missed.removeAll { $0.id == missed.id }
+        guard add else { return }
+        run(flow.backfill(exerciseID: missed.exercise.id, weight: missed.weight, unit: missed.unit,
+                          reps: missed.reps, at: missed.date))
+    }
+
+    /// Something worth saying right now.
+    var speechHint: String {
+        switch flow.phase {
+        case .confirming: "“no, 9” or “yes”"
+        case .armed: "“add 5” or “done”"
+        case .resting: "“same again”"
+        case .idle, .ready: flow.sets.isEmpty ? "“bench 185”" : "“same again”"
         }
     }
 
@@ -242,6 +288,7 @@ final class WorkoutController {
         if isNew {
             health.addSetMarker(exerciseName: ExerciseCatalog.find(id: record.exerciseID)?.name ?? record.exerciseID,
                                 reps: record.reps)
+            if record.repConfidence != nil { saveRecording(of: record) }
         }
         connectivity.send(ConnectivityMessage.SetLogged(
             sessionUUID: sessionUUID,
@@ -257,9 +304,24 @@ final class WorkoutController {
             concentricAvg: record.concentricAvg,
             eccentricAvg: record.eccentricAvg,
             repConfidence: record.repConfidence,
-            repTimestamps: record.repTimestamps
+            repTimestamps: record.repTimestamps,
+            rawDataFile: recordings[record.id]
         ))
         haptic(.success)
+    }
+
+    private func saveRecording(of record: SetRecord) {
+        guard let recording = motion.recording(setID: record.id, exerciseID: record.exerciseID, reps: record.reps) else { return }
+        let name = "\(record.id).spotset"
+        let url = URL.applicationSupportDirectory.appending(path: name)
+        recordings[record.id] = name
+        // Compressing a minute of samples is too slow for the main thread.
+        Task.detached(priority: .utility) { [connectivity] in
+            guard let packed = try? (recording.encoded() as NSData).compressed(using: .lzfse) as Data else { return }
+            try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+            guard (try? packed.write(to: url)) != nil else { return }
+            await connectivity.sendFile(url)
+        }
     }
 
     // MARK: - Counting
@@ -409,11 +471,13 @@ extension WorkoutController {
         case "rest", "resting": logBench(9)
         case "guess":
             findGuesses(for: SetCommand(exerciseName: "", transcript: "pull the handles down", unresolved: "pull the handles down"))
-        case "mic": wantsMic = true
+        case "mic", "listen", "missed": wantsMic = true
         case "notice": show("Bench Press: 190 lb × 6–10. You hit 10 on every set at 185. Add 5.")
         case "summary":
             logBench(9); logBench(8); logBench(8)
-            summary = Summary(duration: 2_840, setCount: 3)
+            summary = Summary(duration: 2_840, missed: ExerciseCatalog.find(id: row).map {
+                [MissedSet(exercise: $0, weight: 140, unit: .lb, reps: 9, date: now.addingTimeInterval(-600))]
+            } ?? [])
         default: break
         }
     }

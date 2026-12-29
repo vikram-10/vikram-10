@@ -428,6 +428,22 @@ public struct WorkoutFlow: Sendable {
         return [.logged(record)]
     }
 
+    /// How long after lifting someone might still say what they did.
+    static let announceWindow: TimeInterval = 300
+
+    /// Which of these bursts of movement belong to no logged set. A set spoken
+    /// after the fact was felt between sets, so it accounts for the last burst
+    /// before it.
+    public func unexplained(_ bursts: [Date]) -> [Date] {
+        var left = bursts.sorted()
+        for set in sets where set.repConfidence == nil && set.source != .backfill {
+            if let i = left.lastIndex(where: { $0 <= set.performedAt && set.performedAt.timeIntervalSince($0) < Self.announceWindow }) {
+                left.remove(at: i)
+            }
+        }
+        return left
+    }
+
     // MARK: - Corrections
 
     private mutating func correct(reps: Int, now: Date) -> [Effect] {

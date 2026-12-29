@@ -57,6 +57,35 @@ final class PhoneConnectivityService: NSObject, WCSessionDelegate {
         Task { @MainActor in self.receive(payload) }
     }
 
+    /// The Watch wants an answer: a transcript, or a machine's name.
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
+                             replyHandler: @escaping ([String: Any]) -> Void) {
+        let payload = message.compactMapValues { $0 as? Data }
+        let reply = Reply(send: replyHandler)
+        Task { @MainActor in reply.send(await self.answer(payload)) }
+    }
+
+    /// WatchConnectivity allows the reply from any thread but doesn't say so
+    /// in a way the compiler understands.
+    private struct Reply: @unchecked Sendable { let send: ([String: Any]) -> Void }
+
+    private func answer(_ payload: [String: Data]) async -> [String: Data] {
+        guard let context else { return [:] }
+        if let audio = payload[ConnectivityMessage.keyTranscribe] {
+            let text = await Transcriber.text(from: audio, hints: CoachingService.speechHints(in: context))
+            return text.map { [ConnectivityMessage.keyTranscribe: Data($0.utf8)] } ?? [:]
+        }
+        if let said = payload[ConnectivityMessage.keyGuess] {
+            let mode = CoachingService.preferences(in: context)?.guesserModeEnum ?? .ondevice
+            let ids = await MachineGuesser.guess(String(decoding: said, as: UTF8.self), mode: mode)
+            return (try? JSONEncoder().encode(ids)).map { [ConnectivityMessage.keyGuess: $0] } ?? [:]
+        }
+        receive(payload)
+        return [:]
+    }
+
+    nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) { RecordingStore.adopt(file.fileURL) }
+
     /// Sets logged while the phone was out of reach.
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
         let payload = userInfo.compactMapValues { $0 as? Data }

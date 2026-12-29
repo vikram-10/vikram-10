@@ -75,16 +75,11 @@ struct BurstDetectorTests {
         #expect(bursts.isEmpty, "irregular movement should not be flagged, got \(bursts.count)")
     }
 
-    /// Known limitation, pinned so it is a deliberate choice rather than a
-    /// surprise: walking is rhythmic and evenly-sized, so it reads like a set
-    /// on signal shape alone. Disambiguating it needs a different input
-    /// (HealthKit activity type or step cadence), not a better threshold.
-    @Test func walkingIsIndistinguishableOnSignalShapeAlone() {
-        let walking = Fixture.syntheticSet(reps: 20, period: 1.0,
-                                           amplitude: 0.35, noise: 0.03)
-        let bursts = BurstDetector.detect(magnitude: walking, sampleRate: 50)
-        #expect(!bursts.isEmpty,
-                "documents that shape alone cannot reject walking")
+    /// Walking is as rhythmic and even as a set. Only its pace gives it away,
+    /// so a set done faster than a rep every 1.3 s is not offered either.
+    @Test func walkingPaceIsRejected() {
+        let walking = Fixture.syntheticSet(reps: 20, period: 1.0, amplitude: 0.35, noise: 0.03)
+        #expect(BurstDetector.detect(magnitude: walking, sampleRate: 50).isEmpty)
     }
 
     // MARK: - Suppression of already-logged sets
@@ -120,5 +115,24 @@ struct BurstDetectorTests {
             #expect(b.estimatedReps > 0)
             #expect(b.confidence >= 0 && b.confidence <= 1)
         }
+    }
+
+    // MARK: - At the Watch's own idle rate
+
+    @Test func noticesARealSetNobodyAnnounced() throws {
+        let found = BurstDetector.detect(magnitude: LiftedSet(lead: 20, tail: 20).magnitude(sampleRate: 10), sampleRate: 10)
+        #expect(found.count == 1)
+        #expect(found.first.map { abs($0.estimatedReps - 8) <= 1 } == true)
+        #expect((found.first?.confidence ?? 0) >= 0.5)
+    }
+
+    /// Steps bounce the wrist about twice a second, and arm swing once.
+    @Test(arguments: [1.6, 1.8, 2.0, 2.2])
+    func walkingIsNotASet(stepsPerSecond: Double) {
+        let walk = (0..<900).map { i -> Double in
+            let t = Double(i) / 10
+            return 1 + 0.25 * sin(2 * .pi * stepsPerSecond * t) + 0.1 * sin(.pi * stepsPerSecond * t)
+        }
+        #expect(BurstDetector.detect(magnitude: walk, sampleRate: 10).isEmpty)
     }
 }

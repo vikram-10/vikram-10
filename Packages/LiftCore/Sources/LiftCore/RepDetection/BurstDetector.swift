@@ -33,6 +33,8 @@ public enum BurstDetector {
     public static let minGapBetweenBursts = 5.0
     /// Rhythm requirement: coefficient of variation of rep spacing.
     public static let maxRepSpacingCV = 0.25
+    /// Steps and arm swings are just as steady as reps, but quicker.
+    public static let minRepSpacing = 1.3
     /// Amplitude consistency. Band-pass filtering smooths cadence enough that
     /// spacing alone lets irregular movement through; reps in a real set are
     /// also of similar size, whereas incidental motion varies a lot.
@@ -74,7 +76,7 @@ public enum BurstDetector {
                 spacings.append(group[i].peakTime - group[i - 1].peakTime)
             }
             let meanSpacing = Signal.mean(spacings)
-            guard meanSpacing > 0 else { return nil }
+            guard meanSpacing >= minRepSpacing else { return nil }
             let cv = Signal.standardDeviation(spacings) / meanSpacing
             guard cv <= maxRepSpacingCV else { return nil }
 

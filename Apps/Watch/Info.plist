@@ -24,6 +24,8 @@
 	<string>Spotter reads your heart rate and step count to track workout intensity and your daily activity goal.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Spotter saves your lifting sessions to Health so your workouts and calories appear alongside your other activity.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Spotter listens when you tap the mic, so you can say a lift instead of typing it.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Spotter counts your reps from the movement of your wrist.</string>
 	<key>WKApplication</key>

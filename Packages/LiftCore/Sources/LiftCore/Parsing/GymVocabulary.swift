@@ -8,6 +8,9 @@ import Foundation
 /// the lift people mean by it. A user's own alias still overrides it.
 public enum GymVocabulary {
 
+    /// The everyday name of each lift, for priming a speech recogniser.
+    public static let commonNames: [String] = phrases.compactMap { $0.phrases.max { $0.count < $1.count } }
+
     /// Exercise ID → everyday phrases. IDs absent from the library in use
     /// (tests run against a small seed list) are ignored.
     static let phrases: [(id: String, phrases: [String])] = [

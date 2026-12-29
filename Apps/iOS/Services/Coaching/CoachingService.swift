@@ -60,6 +60,18 @@ enum CoachingService {
         PhoneConnectivityService.shared.pushWatchContext(watchContext(in: context))
     }
 
+    /// Names worth expecting, this lifter's own first.
+    static func speechHints(in context: ModelContext) -> [String] {
+        let shared = watchContext(in: context)
+        let mine = shared.suggestions.compactMap { ExerciseCatalog.find(id: $0.exerciseID)?.shortName }
+        let routines = shared.routines.map { "start \($0.name)" }
+        let commands = ["same again", "undo", "skip", "next", "finish workout", "warmup", "add five", "drop ten"]
+        let usual = GymVocabulary.commonNames
+        var seen: Set<String> = []
+        return (Array(shared.aliases.keys.sorted().prefix(20)) + mine + routines + commands + usual)
+            .filter { seen.insert($0.lowercased()).inserted }
+    }
+
     // MARK: - Stored settings
 
     static func preferences(in context: ModelContext) -> UserPrefs? {

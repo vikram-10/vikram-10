@@ -26,7 +26,11 @@ final class WorkoutInbox {
             session.startedAt = m.startedAt
             session.routineID = m.routineID
         }
-        if let m = decode(ConnectivityMessage.SetLogged.self, payload) { save(m) }
+        if let m = decode(ConnectivityMessage.SetLogged.self, payload) {
+            save(m)
+            // Added from the summary, after the weights were worked out.
+            if set(m.setUUID)?.session?.endedAt != nil { outcomes.append(.workoutEnded) }
+        }
         if let m = decode(ConnectivityMessage.SetRemoved.self, payload) {
             removed.insert(m.setUUID)
             if let set = set(m.setUUID) { context.delete(set) }
@@ -69,6 +73,7 @@ final class WorkoutInbox {
         set.eccentricAvg = m.eccentricAvg
         set.repConfidence = m.repConfidence
         set.repTimestamps = m.repTimestamps ?? []
+        set.rawDataFile = m.rawDataFile ?? set.rawDataFile
         set.modifiedAt = Date()
     }
 

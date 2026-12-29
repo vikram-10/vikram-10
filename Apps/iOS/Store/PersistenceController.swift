@@ -11,6 +11,13 @@ final class PersistenceController {
 
     private init() {
         let schema = Schema(LiftDataSchema.models)
+        // UI tests start empty, so one run can't leave data for the next.
+        if Self.isUITest, let fresh = try? ModelContainer(for: schema, configurations: [
+            ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        ]) {
+            container = fresh
+            return
+        }
         // CloudKit requires the entitlement to be embedded (i.e. a signed build with a team).
         // Skip it when running unsigned (CI, test runner) to avoid an uncatchable Obj-C crash
         // from the iCloud framework. The ubiquity token is non-nil only when both signed and
@@ -30,6 +37,10 @@ final class PersistenceController {
         }
         let localConfig = ModelConfiguration(schema: schema)
         container = try! ModelContainer(for: schema, configurations: [localConfig])
+    }
+
+    private static var isUITest: Bool {
+        !Set(ProcessInfo.processInfo.arguments).isDisjoint(with: ["-UITestMode", "-UITestSeedData"])
     }
 
     private static var isRunningTests: Bool {

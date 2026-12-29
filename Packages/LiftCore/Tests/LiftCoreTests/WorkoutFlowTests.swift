@@ -321,6 +321,28 @@ struct WorkoutFlowTests {
         #expect(flow.sets.last?.source == .backfill)
         #expect(flow.phase == .ready)
     }
+
+    // MARK: - Forgotten sets
+
+    @Test func aSetSpokenAfterwardsIsNotForgotten() throws {
+        var flow = makeFlow()
+        // Lifted at 100, said so at 150. The one at 400 was never mentioned.
+        try say("bench 185 for 8", &flow, at: 150)
+        if case .confirming = flow.phase { _ = flow.confirmPending(now: t0.addingTimeInterval(150)) }
+        #expect(flow.sets.count == 1)
+        #expect(flow.unexplained([t0.addingTimeInterval(100), t0.addingTimeInterval(400)]) == [t0.addingTimeInterval(400)])
+        // Far too long before it to be the same set.
+        #expect(flow.unexplained([t0.addingTimeInterval(-400)]).count == 1)
+    }
+
+    @Test func aCountedSetDoesNotExplainEarlierMovement() throws {
+        var flow = makeFlow()
+        try say("bench 185", &flow, at: 100)
+        _ = flow.endSet(detected(8), now: t0.addingTimeInterval(130))
+        if case .confirming = flow.phase { _ = flow.confirmPending(now: t0.addingTimeInterval(135)) }
+        #expect(flow.sets.first?.repConfidence != nil)
+        #expect(flow.unexplained([t0.addingTimeInterval(20)]).count == 1)
+    }
 }
 
 /// Everyday phrases against the real 876-exercise catalogue. Before the

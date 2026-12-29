@@ -181,6 +181,7 @@ struct MetricView: View {
     let label: String
     var tint: Color = .primary
     var valueFont: Font = DS.PhoneType.value
+    var labelTint: Color = .secondary
 
     var body: some View {
         VStack(spacing: 2) {
@@ -191,7 +192,7 @@ struct MetricView: View {
                 .contentTransition(.numericText())
             Text(label)
                 .font(DS.PhoneType.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(labelTint)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)

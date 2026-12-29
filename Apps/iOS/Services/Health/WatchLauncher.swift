@@ -24,7 +24,7 @@ enum WatchLauncher {
     /// starts this app in the background to deliver it.
     static func listenForMirroredWorkouts() {
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        store.workoutSessionMirroringStartHandler = { session in
+        store.workoutSessionMirroringStartHandler = { @Sendable session in
             Task { @MainActor in mirrored = session }
         }
     }

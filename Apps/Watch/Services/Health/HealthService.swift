@@ -46,7 +46,7 @@ final class HealthService {
             dateInterval: DateInterval(start: Date(), duration: 1),
             metadata: [HKMetadataKeyWorkoutBrandName: exerciseName, "reps": reps]
         )
-        builder.addWorkoutEvents([event]) { _, _ in }
+        builder.addWorkoutEvents([event]) { @Sendable _, _ in }
     }
 
     func endSession() async {

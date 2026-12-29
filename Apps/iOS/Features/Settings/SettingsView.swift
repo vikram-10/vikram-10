@@ -169,6 +169,8 @@ struct SettingsView: View {
                     }
                 }
 
+                ExportSection()
+
                 Section("About") {
                     LabeledContent("Version", value: appVersion)
                 }

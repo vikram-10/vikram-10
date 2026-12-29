@@ -35,6 +35,8 @@ public enum ConnectivityMessage {
         public var eccentricAvg: Double? = nil
         public var repConfidence: Double? = nil
         public var repTimestamps: [Double]? = nil
+        /// Name of the motion recording sent separately, if there is one.
+        public var rawDataFile: String? = nil
     }
     public struct SetRemoved: WatchMessage {
         static let key = keySetRemoved
@@ -119,6 +121,10 @@ public enum ConnectivityMessage {
         public var proteinGoal: Double = 160
         public init() {}
     }
+
+    // Watch → Phone and back, in one exchange. Audio travels as raw data.
+    public static let keyGuess      = "guess"
+    public static let keyTranscribe = "transcribe"
 
     public static let keyWorkoutStarted  = "workoutStarted"
     public static let keySetLogged       = "setLogged"

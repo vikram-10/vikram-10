@@ -208,7 +208,7 @@ struct ProgressTabView: View {
         let cutoff = range.days.map { Date().addingTimeInterval(-Double($0) * 86_400) }
 
         return sessions
-            .filter { cutoff == nil || $0.startedAt >= cutoff! }
+            .filter { session in cutoff.map { session.startedAt >= $0 } ?? true }
             .compactMap { session -> Point? in
                 let sets = (session.sets ?? []).filter { $0.exerciseID == id && !$0.isWarmup }
                 guard !sets.isEmpty else { return nil }

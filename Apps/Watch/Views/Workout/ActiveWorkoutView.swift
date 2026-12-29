@@ -20,7 +20,7 @@ struct ActiveWorkoutView: View {
     @ViewBuilder
     private var content: some View {
         if let summary = controller.summary {
-            WorkoutSummaryView(duration: summary.duration, setCount: summary.setCount)
+            WorkoutSummaryView(summary: summary)
         } else if controller.isSaving {
             ProgressView("Saving…")
         } else {

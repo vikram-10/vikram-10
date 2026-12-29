@@ -3,8 +3,9 @@ import LiftCore
 
 struct WorkoutSummaryView: View {
     @Environment(WorkoutController.self) private var controller
-    let duration: TimeInterval
-    let setCount: Int
+    let summary: WorkoutController.Summary
+    private var duration: TimeInterval { summary.duration }
+    private var setCount: Int { controller.flow.sets.count }
 
     @State private var appeared = false
 
@@ -45,6 +46,25 @@ struct WorkoutSummaryView: View {
                 }
                 .padding(.vertical, DS.Space.sm)
                 .background(DS.Surface.card, in: RoundedRectangle(cornerRadius: DS.Radius.md))
+
+                ForEach(summary.missed) { missed in
+                    VStack(spacing: DS.Space.xs) {
+                        Text("Did I miss one?").font(DS.WatchType.body)
+                        Text("\(missed.exercise.shortName), about \(missed.reps) reps")
+                            .font(DS.WatchType.label)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                        HStack {
+                            Button("No") { controller.answer(missed, add: false) }.buttonStyle(.bordered)
+                            Button("Add") { controller.answer(missed, add: true) }
+                                .buttonStyle(.borderedProminent)
+                                .tint(DS.Fill.lilac)
+                                .foregroundStyle(DS.Fill.ink)
+                        }
+                    }
+                    .padding(DS.Space.sm)
+                    .background(DS.Surface.card, in: RoundedRectangle(cornerRadius: DS.Radius.md))
+                }
 
                 VStack(spacing: DS.Space.xs) {
                     ForEach(lifts, id: \.name) { lift in

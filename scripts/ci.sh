@@ -55,6 +55,9 @@ start ios-build xcodebuild "${COMMON[@]}" "${IOS[@]}" -destination "id=${SIMS[0]
 finish liftcore ios-build ${WATCH[@]+"${WATCH[@]}"}
 [[ $FAILED -eq 0 ]] || exit 1
 
+# A simulator still starting up is busy enough to time out its first UI test.
+for sim in "${SIMS[@]}"; do xcrun simctl bootstatus "$sim" >/dev/null 2>&1; done
+
 # run_tests <name> <simulator> <args...>. Named result bundles, because runs
 # started in the same second would otherwise overwrite each other's.
 run_tests() {

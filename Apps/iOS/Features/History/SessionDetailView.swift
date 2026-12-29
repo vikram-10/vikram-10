@@ -26,15 +26,13 @@ struct SessionDetailView: View {
         List {
             Section {
                 HStack {
-                    MetricView(value: "\(sortedSets.filter { !$0.isWarmup }.count)", label: "sets")
+                    MetricView(value: "\(sortedSets.filter { !$0.isWarmup }.count)", label: "sets", tint: DS.Fill.ink, labelTint: DS.Fill.ink)
                     MetricView(value: volume >= 1000 ? String(format: "%.1fk", volume / 1000) : String(format: "%.0f", volume),
-                               label: "\(sortedSets.first?.unit ?? "lb") moved")
+                               label: "\(sortedSets.first?.unit ?? "lb") moved", tint: DS.Fill.ink, labelTint: DS.Fill.ink)
                     if let end = session.endedAt, end > session.startedAt {
-                        MetricView(value: "\(Int(end.timeIntervalSince(session.startedAt)) / 60)", label: "minutes")
+                        MetricView(value: "\(Int(end.timeIntervalSince(session.startedAt)) / 60)", label: "minutes", tint: DS.Fill.ink, labelTint: DS.Fill.ink)
                     }
                 }
-                .foregroundStyle(DS.Fill.ink)
-                .environment(\.colorScheme, .light)
                 .padding(.vertical, DS.Space.sm)
                 .listRowBackground(DS.Fill.apricot)
             }

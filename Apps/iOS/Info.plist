@@ -28,6 +28,8 @@
 	<string>Spotter offers to start a workout when you arrive at your saved gym, even when the app is closed. Your location is never sent anywhere.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Spotter offers to start a workout when you arrive at your saved gym. Your location is never sent anywhere.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Spotter turns what you say to your Watch into sets. It happens on this iPhone and is never sent anywhere.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

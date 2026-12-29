@@ -93,6 +93,13 @@ public enum Signal {
         return v.reduce(0, +) / Double(v.count)
     }
 
+    public static func median(_ v: [Double]) -> Double {
+        guard !v.isEmpty else { return 0 }
+        let sorted = v.sorted()
+        let mid = sorted.count / 2
+        return sorted.count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+    }
+
     public static func standardDeviation(_ v: [Double]) -> Double {
         guard v.count > 1 else { return 0 }
         let m = mean(v)

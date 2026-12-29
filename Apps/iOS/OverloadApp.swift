@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import LiftData
+import WatchConnectivity
 
 @main
 struct OverloadApp: App {
@@ -39,6 +40,8 @@ struct OverloadApp: App {
             UITestSeed.populate(context: persistence.container.mainContext)
         }
         await stepService.start()
+        // Asked only of people with the Watch app, who are the ones it helps.
+        if WCSession.isSupported(), WCSession.default.isWatchAppInstalled { await Transcriber.requestPermission() }
         if gymMonitor.isEnabled { gymMonitor.start() }
     }
 }

@@ -62,7 +62,7 @@ final class StepReminderService {
 
     private func observeSteps() {
         let stepType = HKQuantityType(.stepCount)
-        let query = HKObserverQuery(sampleType: stepType, predicate: nil) { [weak self] _, completion, _ in
+        let query = HKObserverQuery(sampleType: stepType, predicate: nil) { @Sendable [weak self] _, completion, _ in
             // HealthKit requires the completion handler on its own queue;
             // hop to the main actor for the refresh, then signal back.
             Task { @MainActor [weak self] in
@@ -71,7 +71,7 @@ final class StepReminderService {
             completion()
         }
         store.execute(query)
-        store.enableBackgroundDelivery(for: stepType, frequency: .hourly) { _, _ in }
+        store.enableBackgroundDelivery(for: stepType, frequency: .hourly) { @Sendable _, _ in }
     }
 
     // MARK: - Reading
@@ -91,7 +91,7 @@ final class StepReminderService {
                 quantityType: stepType,
                 quantitySamplePredicate: predicate,
                 options: .cumulativeSum
-            ) { _, stats, _ in
+            ) { @Sendable _, stats, _ in
                 let count = stats?.sumQuantity()?.doubleValue(for: .count()) ?? 0
                 continuation.resume(returning: Int(count))
             }

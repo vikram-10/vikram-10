@@ -95,4 +95,21 @@ struct WorkoutInboxTests {
         let decoded = try JSONDecoder().decode(ConnectivityMessage.WatchContext.self, from: Data(build3.utf8))
         #expect(decoded.routines.isEmpty && decoded.defaultRestSeconds == 120)
     }
+
+    @Test func aSetAddedAfterTheEndRefreshesTheWeights() throws {
+        try send(set("a"))
+        try send(ConnectivityMessage.WorkoutEnded(sessionUUID: "s", endedAt: Date()))
+        let late = inbox.receive([ConnectivityMessage.SetLogged.key: try JSONEncoder().encode(set("b", order: 1))])
+        #expect(late.count == 1)
+        #expect(try sets().count == 2)
+    }
+
+    @Test func aCorrectionKeepsTheMotionRecording() throws {
+        var first = set("a")
+        first.rawDataFile = "a.spotset"
+        try send(first)
+        try send(set("a", reps: 9))
+        #expect(try sets().first?.rawDataFile == "a.spotset")
+        #expect(try sets().first?.reps == 9)
+    }
 }

@@ -46,9 +46,48 @@ final class WatchConnectivityService: NSObject, WCSessionDelegate {
             session.transferUserInfo(payload)
             return
         }
-        session.sendMessage(payload, replyHandler: nil) { _ in
+        session.sendMessage(payload, replyHandler: nil) { @Sendable _ in
             WCSession.default.transferUserInfo(payload)
         }
+    }
+
+    /// Queues a file; the system delivers it whenever it suits the battery.
+    func sendFile(_ url: URL) { WCSession.default.transferFile(url, metadata: nil) }
+
+    nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: (any Error)?) {
+        if error == nil { try? FileManager.default.removeItem(at: fileTransfer.file.fileURL) }
+    }
+
+    // MARK: - Asking
+
+    var canAskPhone: Bool { isActivated && WCSession.default.isReachable }
+
+    /// What was said, or nil when the phone can't tell.
+    func transcribe(_ audio: Data) async -> String? {
+        await ask(ConnectivityMessage.keyTranscribe, audio, timeout: 6).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    /// Exercise IDs for a described machine, best first.
+    func guess(_ text: String) async -> [String] {
+        guard let reply = await ask(ConnectivityMessage.keyGuess, Data(text.utf8), timeout: 7) else { return [] }
+        return (try? JSONDecoder().decode([String].self, from: reply)) ?? []
+    }
+
+    /// WatchConnectivity answers on its own thread, or never.
+    private func ask(_ key: String, _ body: Data, timeout: Double) async -> Data? {
+        guard canAskPhone else { return nil }
+        let (answers, feed) = AsyncStream<Data?>.makeStream()
+        WCSession.default.sendMessage([key: body], replyHandler: { @Sendable reply in
+            feed.yield(reply[key] as? Data)
+            feed.finish()
+        }, errorHandler: { @Sendable _ in feed.finish() })
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(timeout))
+            feed.finish()
+        }
+        defer { limit.cancel() }
+        for await answer in answers { return answer }
+        return nil
     }
 
     func remember(alias phrase: String, exerciseID: String) {

@@ -222,4 +222,45 @@ struct RepDetectorTests {
         let sd = Signal.standardDeviation([2, 4, 4, 4, 5, 5, 7, 9])
         #expect(abs(sd - 2.1380899) < 0.0001, "got \(sd)")
     }
+
+    // MARK: - Sets as a wrist feels them
+
+    /// At the slowest settings the library ships, not ones chosen to pass.
+    private static let shipped = RepProfile(minRepDuration: 1, amplitudeFloor: 0.15)
+
+    @Test(arguments: [
+        LiftedSet(lowersFirst: true),
+        LiftedSet(up: 1.5, down: 2.5, lowersFirst: true),
+        LiftedSet(up: 0.7, down: 0.8),
+        LiftedSet(pauseTop: 1),
+        LiftedSet(pauseBottom: 1, lowersFirst: true),
+        LiftedSet(pauseTop: 0.8, pauseBottom: 0.8),
+        LiftedSet(reps: 5, travel: 0.55, pauseTop: 0.5, pauseBottom: 1.5),
+        LiftedSet(travel: 0.3),
+        LiftedSet(tremor: 0.04),
+        LiftedSet(reps: 1),
+        LiftedSet(reps: 20),
+    ])
+    func countsRealMovementExactly(_ set: LiftedSet) {
+        for seed in 1...5 as ClosedRange<UInt64> {
+            #expect(RepDetector(profile: Self.shipped).detect(magnitude: set.magnitude(seed: seed)).count == set.reps)
+        }
+    }
+
+    @Test func aStillWristCountsNothing() {
+        for seed in 1...5 as ClosedRange<UInt64> {
+            let still = LiftedSet(reps: 0, lead: 15, tail: 15).magnitude(seed: seed)
+            #expect(RepDetector(profile: Self.shipped).detect(magnitude: still).count == 0)
+        }
+    }
+
+    @Test func splitsLiftingFromLowering() throws {
+        let set = LiftedSet(up: 1, down: 2, tail: 8)
+        let result = RepDetector(profile: Self.shipped).detect(magnitude: set.magnitude())
+        let up = try #require(result.concentricAvg), down = try #require(result.eccentricAvg)
+        #expect(abs(up - 1) < 0.35)
+        #expect(abs(down - 2) < 0.5)
+        #expect(abs(result.timeUnderTension - 24) < 1.5)
+        #expect(abs((result.setEndTime ?? 0) - 27) < 1.5)
+    }
 }

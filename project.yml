@@ -39,6 +39,7 @@ targets:
         NSHealthUpdateUsageDescription: Spotter saves your lifting sessions to Health.
         NSLocationAlwaysAndWhenInUseUsageDescription: Spotter offers to start a workout when you arrive at your saved gym, even when the app is closed. Your location is never sent anywhere.
         NSLocationWhenInUseUsageDescription: Spotter offers to start a workout when you arrive at your saved gym. Your location is never sent anywhere.
+        NSSpeechRecognitionUsageDescription: Spotter turns what you say to your Watch into sets. It happens on this iPhone and is never sent anywhere.
         UIBackgroundModes: [location, remote-notification]
         UILaunchScreen: {}
         UIApplicationSceneManifest:
@@ -70,6 +71,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSHealthShareUsageDescription: Spotter reads your heart rate and step count to track workout intensity and your daily activity goal.
         NSHealthUpdateUsageDescription: Spotter saves your lifting sessions to Health so your workouts and calories appear alongside your other activity.
+        NSMicrophoneUsageDescription: Spotter listens when you tap the mic, so you can say a lift instead of typing it.
         NSMotionUsageDescription: Spotter counts your reps from the movement of your wrist.
         # Without this the app is suspended when the wrist drops mid-set.
         WKBackgroundModes: [workout-processing]

@@ -3,8 +3,10 @@
 Read `BRIEF.md` (requirements) and `PLAN.md` (approved design) before working.
 
 ## Status
-- M0–M7 committed; TestFlight build 3 uploaded 2026-12-02. `REMAINING.md` lists what is still missing against BRIEF.md and who/what each item needs.
-- `LiftCore` is green on Linux: 187 tests, `swift test --package-path Packages/LiftCore`, Swift 6.2 toolchain. The app targets have not been built since build 3 — `./scripts/ci.sh` and `./scripts/verify_apis.sh` still need a Mac run, and `verify_apis.sh` has never been run at all.
+- Feature-complete against BRIEF.md in code as of 2026-12-28, but not yet run on a real device. `REMAINING.md` has the device test list and what is left. TestFlight still has build 3 from 2026-12-02, which predates most of it.
+- `./scripts/ci.sh` runs LiftCore, both app builds, then the app and UI tests on two simulators (about 3 minutes). `./scripts/verify_apis.sh` has been run; findings are in PLAN.md §6.
+- Callbacks handed to CoreMotion, WatchConnectivity, HealthKit or Speech from a `@MainActor` type need `@Sendable`, or they trap on a real device.
+- The Watch app takes `-demo <screen>` in debug builds to open any workout screen with sample data.
 - App name: **Spotter** everywhere (bundle `$(BUNDLE_PREFIX).spotter`, shipped on TestFlight). Earlier work drifted to "Milo" in user-facing strings; normalized back. `GymMonitor.regionID` stays `"milo.gym"` on purpose — changing it would orphan the monitored region on existing installs.
 
 ## Decisions already made (don't re-ask)
