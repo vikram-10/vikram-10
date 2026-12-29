@@ -32,9 +32,11 @@ final class HealthService {
         b.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
         self.session = s
         self.builder = b
-        try await s.startMirroringToCompanionDevice()
-        s.startActivity(with: Date())
-        try await b.beginCollection(at: Date())
+        let start = Date()
+        s.startActivity(with: start)
+        try await b.beginCollection(at: start)
+        // Throws when the phone isn't nearby, which is no reason not to lift.
+        try? await s.startMirroringToCompanionDevice()
     }
 
     func addSetMarker(exerciseName: String, reps: Int) {
@@ -51,7 +53,7 @@ final class HealthService {
         guard let session, let builder else { return }
         session.end()
         try? await builder.endCollection(at: Date())
-        try? await builder.finishWorkout()
+        _ = try? await builder.finishWorkout()
         self.session = nil
         self.builder = nil
     }

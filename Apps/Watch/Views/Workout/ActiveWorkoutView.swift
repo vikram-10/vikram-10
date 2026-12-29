@@ -1,194 +1,177 @@
 import SwiftUI
-import WatchKit
 import LiftCore
 
+/// The one screen of a workout. What it shows follows the flow's phase.
 struct ActiveWorkoutView: View {
     @Environment(WorkoutController.self) private var controller
-    @State private var showExercisePicker = false
-    @State private var showVoiceEntry = false
+    @State private var showVoice = false
+
+    var body: some View {
+        content
+            .animation(DS.Motion.expressive, value: controller.flow.phase)
+            .overlay(alignment: .top) { noticeBanner }
+            .sheet(isPresented: $showVoice) {
+                NavigationStack { VoiceSetEntryView() }
+            }
+            .sheet(isPresented: guessBinding) { GuessView() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let summary = controller.summary {
+            WorkoutSummaryView(duration: summary.duration, setCount: summary.setCount)
+        } else if controller.isSaving {
+            ProgressView("Saving…")
+        } else {
+            switch controller.flow.phase {
+            case .idle, .ready:
+                ReadyView(speak: speak)
+            case .armed(let set):
+                LiveSetView(set: set, speak: speak)
+            case .confirming(let pending):
+                ConfirmSetView(pending: pending, speak: speak)
+            case .resting(let until):
+                RestTimerView(endTime: until, speak: speak)
+                    .id(until)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var noticeBanner: some View {
+        if let notice = controller.notice {
+            Text(notice)
+                .font(DS.WatchType.label)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, DS.Space.md)
+                .padding(.vertical, DS.Space.sm)
+                .background(.thickMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.md))
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .accessibilityAddTraits(.updatesFrequently)
+        }
+    }
+
+    private var guessBinding: Binding<Bool> {
+        Binding(get: { controller.guess != nil },
+                set: { if !$0 { controller.dismissGuess() } })
+    }
+
+    private func speak() { showVoice = true }
+}
+
+/// Between sets: what's next, and the ways to say something else.
+struct ReadyView: View {
+    @Environment(WorkoutController.self) private var controller
+    let speak: () -> Void
+    @State private var showPicker = false
     @State private var showFinishConfirm = false
 
     var body: some View {
-        Group {
-            switch controller.phase {
-            case .rest(let endTime, let nextHint):
-                RestTimerView(endTime: endTime, nextHint: nextHint)
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .bottom).combined(with: .opacity),
-                        removal: .opacity))
-
-            case .ending:
-                VStack(spacing: DS.Space.sm) {
-                    ProgressView()
-                    Text("Saving…")
-                        .font(DS.WatchType.label)
-                        .foregroundStyle(.secondary)
-                }
-
-            case .summary(let duration, let count):
-                WorkoutSummaryView(duration: duration, setCount: count)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
-
-            default:
-                liveContent
-                    .transition(.opacity)
-            }
-        }
-        .animation(DS.Motion.expressive, value: controller.phase)
-        .navigationDestination(isPresented: armedBinding) {
-            if case .armed(let eid, let ename, _, _) = controller.phase {
-                LogSetView(
-                    exerciseID: eid,
-                    exerciseName: ename,
-                    suggestion: controller.connectivity.watchContext.suggestions
-                        .first { $0.exerciseID == eid }
-                )
-            }
-        }
-        .sheet(isPresented: $showExercisePicker) {
-            NavigationStack { ExercisePickerView() }
-        }
-        .sheet(isPresented: $showVoiceEntry) {
-            NavigationStack { VoiceSetEntryView() }
-        }
-        .confirmationDialog("End workout?", isPresented: $showFinishConfirm) {
-            Button("Finish", role: .destructive) {
-                Task { await controller.finishWorkout() }
-            }
-            Button("Keep going", role: .cancel) {}
-        }
-        .onChange(of: controller.sessionSets.count) { old, new in
-            // Confirming a logged set by feel, so you don't have to look.
-            if new > old { WKInterfaceDevice.current().play(.success) }
-        }
-    }
-
-    /// Armed means "an exercise is chosen, collect weight and reps".
-    private var armedBinding: Binding<Bool> {
-        Binding(
-            get: { if case .armed = controller.phase { true } else { false } },
-            set: { _ in }
-        )
-    }
-
-    // MARK: - Live screen
-
-    private var liveContent: some View {
         VStack(spacing: DS.Space.sm) {
             header
             Spacer(minLength: 0)
-            lastSetCard
+            nextCard
             Spacer(minLength: 0)
             actions
         }
         .padding(.horizontal, DS.Space.xs)
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showPicker) {
+            NavigationStack { ExercisePickerView() }
+        }
+        .confirmationDialog("End workout?", isPresented: $showFinishConfirm) {
+            Button("Finish", role: .destructive) { controller.finishWorkout() }
+            Button("Keep going", role: .cancel) {}
+        }
     }
 
-    /// Elapsed time is the hero; set count is a quiet companion.
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: DS.Space.xs) {
             Text(controller.elapsedFormatted)
-                .font(DS.WatchType.value)
+                .font(DS.WatchType.title)
                 .monospacedDigit()
                 .foregroundStyle(DS.Palette.accent)
-                .contentTransition(.numericText())
-
             Spacer()
-
-            Text("\(controller.sessionSets.count)")
+            Text("\(controller.flow.sets.count)")
                 .font(DS.WatchType.title)
                 .monospacedDigit()
                 .contentTransition(.numericText())
-            Text("sets")
+            Text(controller.flow.sets.count == 1 ? "set" : "sets")
                 .font(DS.WatchType.caption)
                 .foregroundStyle(.secondary)
         }
-        .animation(DS.Motion.snappy, value: controller.sessionSets.count)
     }
 
     @ViewBuilder
-    private var lastSetCard: some View {
-        if let last = controller.lastSet {
-            VStack(spacing: 2) {
-                Text(last.exerciseName)
-                    .font(DS.WatchType.label)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-
-                Text("\(weightText(last.weight))\(last.unit.symbol) × \(last.reps)")
-                    .font(DS.WatchType.hero)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-
-                if last.source == .voice {
-                    Label("voice", systemImage: "mic.fill")
+    private var nextCard: some View {
+        if let next = controller.flow.next {
+            Button { controller.armNext() } label: {
+                VStack(spacing: 2) {
+                    Text("Set \(controller.flow.workingSets(of: next.exerciseID) + 1) · \(next.exerciseName)")
+                        .font(DS.WatchType.label)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text(next.load)
+                        .font(DS.WatchType.value)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    Text("\(next.repTarget) reps · tap to start")
                         .font(DS.WatchType.caption)
                         .foregroundStyle(DS.Palette.suggestion)
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, DS.Space.sm)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.md))
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, DS.Space.sm)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.md))
-            .transition(.scale(scale: 0.92).combined(with: .opacity))
-            .id(last.id)
+            .buttonStyle(.plain)
         } else {
             VStack(spacing: DS.Space.xs) {
-                Image(systemName: "mic.fill")
-                    .font(.system(size: 24))
-                    .foregroundStyle(DS.Palette.accent)
-                    .symbolEffect(.pulse)
-                Text("Say your first set")
+                Text(controller.flow.sets.isEmpty ? "Say your first lift" : "Say your next lift")
+                    .font(DS.WatchType.body)
+                Text("“bench 185”")
                     .font(DS.WatchType.label)
                     .foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity)
         }
     }
 
-    /// Voice is the primary action and gets the width; manual entry and
-    /// finish are deliberately smaller so they are hard to hit by accident.
+    /// Voice is the primary action and gets the width. Finish is small so it
+    /// is hard to hit by accident.
     private var actions: some View {
         HStack(spacing: DS.Space.xs) {
-            Button {
-                showVoiceEntry = true
-            } label: {
-                Image(systemName: "mic.fill")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(maxWidth: .infinity, minHeight: 40)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(DS.Palette.accent)
-            .handGestureShortcut(.primaryAction)
-            .accessibilityLabel("Say a set")
+            MicButton(action: speak)
+                .handGestureShortcut(.primaryAction)
 
-            Button {
-                showExercisePicker = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(minWidth: 40, minHeight: 40)
+            Button { showPicker = true } label: {
+                Image(systemName: "list.bullet")
+                    .frame(minWidth: 36, minHeight: 40)
             }
             .buttonStyle(.bordered)
-            .accessibilityLabel("Add set manually")
+            .accessibilityLabel("Pick an exercise")
 
-            Button {
-                showFinishConfirm = true
-            } label: {
+            Button { showFinishConfirm = true } label: {
                 Image(systemName: "stop.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(minWidth: 40, minHeight: 40)
+                    .frame(minWidth: 36, minHeight: 40)
             }
             .buttonStyle(.bordered)
             .tint(DS.Palette.destructive)
             .accessibilityLabel("Finish workout")
         }
     }
+}
 
-    private func weightText(_ w: Double) -> String {
-        w.rounded() == w ? String(format: "%.0f", w) : String(format: "%.1f", w)
+struct MicButton: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "mic.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .frame(maxWidth: .infinity, minHeight: 40)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(DS.Palette.accent)
+        .foregroundStyle(.black)
+        .accessibilityLabel("Speak")
     }
 }

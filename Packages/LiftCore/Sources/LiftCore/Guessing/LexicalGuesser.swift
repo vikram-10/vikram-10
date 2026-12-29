@@ -55,7 +55,9 @@ public struct LexicalGuesser: ExerciseGuesser {
 
         let words = Set(ExerciseLibrary.normalize(text).split(separator: " ").map(String.init))
         let wanted = Set(words.flatMap { Self.hints[$0] ?? [] })
-        guard !wanted.isEmpty else { return candidates.map(\.id) }
+        // A recognised movement beats any amount of word overlap.
+        let hinted = MovementHints.ids(for: text)
+        guard !wanted.isEmpty || !hinted.isEmpty else { return candidates.map(\.id) }
 
         // Stable sort: a candidate only moves ahead of another on a strictly
         // better hint score, so the prefilter's ranking breaks every tie.
@@ -64,7 +66,8 @@ public struct LexicalGuesser: ExerciseGuesser {
             let score = wanted.reduce(0) { total, term in
                 total + (haystack.contains { $0.contains(term) } ? 1 : 0)
             }
-            return (def.id, score, position)
+            let movement = hinted.firstIndex(of: def.id).map { 100 - $0 } ?? 0
+            return (def.id, score + movement, position)
         }
 
         return scored

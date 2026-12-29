@@ -3,9 +3,8 @@ import Foundation
 /// Anything that can answer a structured prompt.
 ///
 /// Two implementations: Bedrock (SigV4, uses the AWS account) and Anthropic
-/// direct (API key). Both are optional — when neither is configured the app
-/// falls back to the deterministic ProgressionEngine rather than degrading
-/// into doing nothing.
+/// direct (API key). Both are optional. They estimate macros and name machines;
+/// neither ever chooses a weight, which is `ProgressionEngine`'s job alone.
 protocol AIProvider: Sendable {
     var isConfigured: Bool { get }
     var displayName: String { get }
@@ -23,7 +22,7 @@ enum AIBackend: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .anthropic: "Anthropic API"
         case .bedrock: "AWS Bedrock"
-        case .off: "Off (offline engine)"
+        case .off: "Off"
         }
     }
 }

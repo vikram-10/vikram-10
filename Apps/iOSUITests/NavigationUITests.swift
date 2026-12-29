@@ -79,11 +79,11 @@ final class NavigationUITests: XCTestCase {
                       || app.staticTexts["Weight Units"].exists,
                       "Units control missing")
         // Settings is longer than one screen now; scroll to reach the AI section.
-        var found = app.staticTexts["AI Coach"].exists
+        var found = app.staticTexts["AI"].exists
         var attempts = 0
         while !found && attempts < 5 {
             app.swipeUp()
-            found = app.staticTexts["AI Coach"].exists
+            found = app.staticTexts["AI"].exists
             attempts += 1
         }
         XCTAssertTrue(found, "AI provider section missing")

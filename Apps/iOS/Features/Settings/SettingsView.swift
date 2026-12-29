@@ -18,11 +18,11 @@ struct SettingsView: View {
     private var aiFooter: String {
         switch backend {
         case .anthropic:
-            "Powers progression suggestions and macro estimates. Key is stored in the Keychain and only training numbers are sent — no personal or health identifiers."
+            "Estimates macros, and names machines you describe when the guesser is set to Cloud. The key is stored in the Keychain. Your weights, reps and health data are never sent."
         case .bedrock:
-            "Uses your AWS account. Credentials are stored in the Keychain. Requires Anthropic model access to be enabled on the account."
+            "Uses your AWS account for the same two jobs. Credentials are stored in the Keychain. Requires Anthropic model access to be enabled on the account."
         case .off:
-            "Suggestions come from the on-device progression engine. Nothing leaves your phone."
+            "Macro estimates are off. Nothing leaves your phone."
         }
     }
 
@@ -120,7 +120,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Section(header: Text("AI Coach"),
+                Section(header: Text("AI"),
                         footer: Text(aiFooter)) {
                     Picker("Provider", selection: $backend) {
                         ForEach(AIBackend.allCases) { b in Text(b.label).tag(b) }

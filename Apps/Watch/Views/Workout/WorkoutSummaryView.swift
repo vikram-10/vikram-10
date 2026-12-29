@@ -9,7 +9,7 @@ struct WorkoutSummaryView: View {
     @State private var appeared = false
 
     private var totalVolume: Double {
-        controller.sessionSets
+        controller.flow.sets
             .filter { !$0.isWarmup }
             .reduce(0) { $0 + $1.weight * Double($1.reps) }
     }

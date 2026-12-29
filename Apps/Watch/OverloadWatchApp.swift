@@ -25,7 +25,9 @@ struct OverloadWatchApp: App {
     var body: some Scene {
         WindowGroup {
             TabView(selection: $selectedTab) {
-                NavigationStack { StartWorkoutView() }
+                NavigationStack {
+                    if workoutController.isWorkingOut { ActiveWorkoutView() } else { StartWorkoutView() }
+                }
                     .tag(Tab.lift)
                     .tabItem { Label("Lift", systemImage: "dumbbell.fill") }
 
@@ -36,7 +38,8 @@ struct OverloadWatchApp: App {
             .environment(workoutController)
             .environment(nutritionController)
             .onAppear { nutritionController.syncFromContext() }
-            .onChange(of: connectivity.watchContext.dailyNutrition.calorieGoal) { _, _ in
+            .onChange(of: connectivity.watchContext) { _, _ in
+                workoutController.syncGuidance()
                 nutritionController.syncFromContext()
             }
         }

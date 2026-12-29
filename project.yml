@@ -37,6 +37,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSHealthShareUsageDescription: Spotter reads your step count to tell you how far you are from your daily goal.
         NSHealthUpdateUsageDescription: Spotter saves your lifting sessions to Health.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Spotter offers to start a workout when you arrive at your saved gym, even when the app is closed. Your location is never sent anywhere.
         NSLocationWhenInUseUsageDescription: Spotter offers to start a workout when you arrive at your saved gym. Your location is never sent anywhere.
         UIBackgroundModes: [location, remote-notification]
         UILaunchScreen: {}
@@ -69,6 +70,9 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSHealthShareUsageDescription: Spotter reads your heart rate and step count to track workout intensity and your daily activity goal.
         NSHealthUpdateUsageDescription: Spotter saves your lifting sessions to Health so your workouts and calories appear alongside your other activity.
+        NSMotionUsageDescription: Spotter counts your reps from the movement of your wrist.
+        # Without this the app is suspended when the wrist drops mid-set.
+        WKBackgroundModes: [workout-processing]
         WKApplication: true
         WKCompanionAppBundleIdentifier: $(BUNDLE_PREFIX).spotter
         WKRunsIndependentlyOfCompanionApp: false

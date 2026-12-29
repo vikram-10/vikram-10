@@ -10,6 +10,9 @@ public struct SetCommand: Equatable, Sendable {
     public var isWarmup: Bool
     /// Raw text we parsed, kept for display and for learning aliases later.
     public var transcript: String
+    /// Set when words were spoken that name no known exercise, so the caller
+    /// can hand them to the machine guesser instead of dropping them.
+    public var unresolved: String?
 
     public var isComplete: Bool { exerciseID != nil && weight != nil && reps != nil }
 
@@ -20,7 +23,8 @@ public struct SetCommand: Equatable, Sendable {
         unit: Units? = nil,
         reps: Int? = nil,
         isWarmup: Bool = false,
-        transcript: String
+        transcript: String,
+        unresolved: String? = nil
     ) {
         self.exerciseID = exerciseID
         self.exerciseName = exerciseName
@@ -29,6 +33,7 @@ public struct SetCommand: Equatable, Sendable {
         self.reps = reps
         self.isWarmup = isWarmup
         self.transcript = transcript
+        self.unresolved = unresolved
     }
 }
 
@@ -41,112 +46,131 @@ public struct SetCommand: Equatable, Sendable {
 ///   "two twenty five for five"  (spelled-out numbers)
 public enum SetCommandParser {
 
+    /// Convenience for tests and one-off use. The app holds one `PhraseBook`.
     public static func parse(_ raw: String, library: [ExerciseDef] = ExerciseDef.seed) -> SetCommand? {
+        parse(raw, phrases: PhraseBook(library: library))
+    }
+
+    public static func parse(_ raw: String, phrases: PhraseBook) -> SetCommand? {
+        guard let read = read(raw, phrases: phrases) else { return nil }
+        guard read.exerciseID != nil || read.weight != nil || read.reps != nil else { return nil }
+        return read
+    }
+
+    /// Everything that could be understood, including the case where nothing
+    /// but an unknown description was spoken.
+    static func read(_ raw: String, phrases: PhraseBook) -> SetCommand? {
         let transcript = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !transcript.isEmpty else { return nil }
 
-        var text = transcript.lowercased()
-        text = text.replacingOccurrences(of: "-", with: " ")
-        text = text.replacingOccurrences(of: ",", with: "")
+        var tokens = tokenize(transcript)
 
-        // Siri punctuates: "Deadlift 225 for 5." and "bench 185 for 8!".
-        // Trailing punctuation must come off each token or "8!" stops being a
-        // number and "five." stops being a word-number. A decimal point
-        // between digits ("22.5") has to survive, so this only trims the ends.
-        text = text
-            .split(separator: " ")
-            .map { token -> Substring in
-                var t = token
-                while let last = t.last, ".!?;:".contains(last) { t = t.dropLast() }
-                while let first = t.first, ".!?;:".contains(first) { t = t.dropFirst() }
-                return t
-            }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-
-        // Warmup flag
         var isWarmup = false
-        for marker in ["warmup", "warm up", "warm-up"] {
-            if text.contains(marker) {
-                isWarmup = true
-                text = text.replacingOccurrences(of: marker, with: " ")
-            }
+        if let i = tokens.firstIndex(of: "warmup") {
+            isWarmup = true
+            tokens.remove(at: i)
+        } else if let i = tokens.firstIndex(of: "warm"), i + 1 < tokens.count, tokens[i + 1] == "up" {
+            isWarmup = true
+            tokens.removeSubrange(i...(i + 1))
         }
 
-        // Unit, if stated
-        var unit: Units? = nil
-        for (needles, u) in [(["kilos", "kilogram", "kilograms", "kilo", "kg", "kgs"], Units.kg),
-                             (["pounds", "pound", "lbs", "lb"], Units.lb)] {
-            for n in needles where containsWord(text, n) {
-                unit = u
-                text = removeWord(text, n)
-                break
-            }
-            if unit != nil { break }
+        var unit: Units?
+        if tokens.contains(where: kiloWords.contains) { unit = .kg }
+        else if tokens.contains(where: poundWords.contains) { unit = .lb }
+        tokens.removeAll { kiloWords.contains($0) || poundWords.contains($0) || $0 == "rep" || $0 == "reps" }
+
+        var def: ExerciseDef?
+        if let match = phrases.match(in: tokens) {
+            def = match.def
+            tokens.removeSubrange(match.range)
         }
 
-        // Normalise separators people say between weight and reps
-        for sep in [" for ", " by ", " times ", " x ", " × "] {
-            text = text.replacingOccurrences(of: sep, with: " @ ")
+        // Words left over once numbers and filler are gone.
+        let words = tokens.filter {
+            $0 != "@" && wordNumbers[$0] == nil && !startsWithDigit($0) && !filler.contains($0)
         }
-        text = text.replacingOccurrences(of: " reps", with: " ")
-        text = text.replacingOccurrences(of: " rep", with: " ")
-
-        // Exercise match: longest alias/name wins so "romanian deadlift"
-        // beats "deadlift".
-        let match = bestExerciseMatch(in: text, library: library)
-        var remainder = text
-        if let m = match {
-            remainder = removePhrase(remainder, m.matchedPhrase)
+        if def == nil, !words.isEmpty, words.count <= 4, let near = phrases.closest(to: words) {
+            def = near
+            tokens.removeAll { words.contains($0) }
         }
 
-        let numbers = extractNumbers(from: remainder)
+        var numbers: [Double]
+        if def == nil, words.count >= 3 {
+            // A description such as "the one where I sit and pull": its number
+            // words are grammar, so only digits count.
+            numbers = tokens.filter(startsWithDigit).compactMap(Double.init)
+        } else {
+            numbers = extractNumbers(from: tokens.joined(separator: " "))
+        }
+        // "two plates" is per side: 225 on a bar, 180 on a sled.
+        if let i = tokens.firstIndex(where: { $0 == "plate" }), i > 0,
+           let count = numbers.first, count >= 1, count <= 10 {
+            let bar = def?.equipment == "barbell"
+            numbers[0] = unit == .kg ? count * 40 + (bar ? 20 : 0) : count * 90 + (bar ? 45 : 0)
+        }
+        // "185 four eight" is dictation hearing "185 for 8".
+        if numbers.count == 3, numbers[1] == 4, numbers[2] <= 50 { numbers.remove(at: 1) }
 
-        var weight: Double? = nil
-        var reps: Int? = nil
+        var weight: Double?
+        var reps: Int?
         if numbers.count >= 2 {
             weight = numbers[0]
-            reps = Int(numbers[1])
-        } else if numbers.count == 1 {
+            reps = Int(exactly: numbers[1].rounded())
+        } else if let only = numbers.first {
             // A lone number after a bodyweight movement reads as reps.
-            if let def = match?.def, def.equipment == "bodyweight" {
-                reps = Int(numbers[0])
+            if def?.equipment == "bodyweight" {
+                reps = Int(exactly: only.rounded())
             } else {
-                weight = numbers[0]
+                weight = only
             }
         }
-
-        guard match != nil || weight != nil || reps != nil else { return nil }
+        if let r = reps, !(1...200).contains(r) { reps = nil }
+        if let w = weight, !(0...2000).contains(w) { weight = nil }
 
         return SetCommand(
-            exerciseID: match?.def.id,
-            exerciseName: match?.def.name ?? "",
+            exerciseID: def?.id,
+            exerciseName: def?.name ?? "",
             weight: weight,
             unit: unit,
             reps: reps,
             isWarmup: isWarmup,
-            transcript: transcript
+            transcript: transcript,
+            unresolved: def == nil && !words.isEmpty ? transcript : nil
         )
     }
 
-    // MARK: - Exercise matching
+    // MARK: - Tokens
 
-    private struct Match { let def: ExerciseDef; let matchedPhrase: String }
+    private static let kiloWords: Set<String> = ["kilo", "kilos", "kilogram", "kg", "kgs"]
+    private static let poundWords: Set<String> = ["pound", "pounds", "lb", "lbs"]
+    private static let separators: Set<String> = ["for", "by", "times", "time", "x", "×"]
+    private static let filler: Set<String> = [
+        "a", "an", "the", "my", "some", "um", "uh", "hmm", "please", "with", "at", "of", "set",
+        "start", "starting", "doing", "do", "log", "and", "on", "to", "now", "just", "i", "im", "did",
+    ]
 
-    private static func bestExerciseMatch(in text: String, library: [ExerciseDef]) -> Match? {
-        var best: Match? = nil
-        for def in library {
-            let phrases = ([def.name] + def.aliases).map {
-                $0.lowercased().replacingOccurrences(of: "-", with: " ")
-            }
-            for phrase in phrases {
-                guard containsPhrase(text, phrase) else { continue }
-                if best == nil || phrase.count > best!.matchedPhrase.count {
-                    best = Match(def: def, matchedPhrase: phrase)
-                }
-            }
+    private static func startsWithDigit(_ token: String) -> Bool {
+        token.first.map { "0123456789".contains($0) } ?? false
+    }
+
+    private static func tokenize(_ raw: String) -> [String] {
+        var text = raw.lowercased()
+        text = text.replacingOccurrences(of: ",", with: "")
+        text = text.replacingOccurrences(of: "×", with: " x ")
+        // "225lbs", "225x5", "x8": dictation runs numbers into letters.
+        text = text.replacingOccurrences(of: "([0-9])([a-z])", with: "$1 $2", options: .regularExpression)
+        text = text.replacingOccurrences(of: "\\bx([0-9])", with: "x $1", options: .regularExpression)
+        // Siri punctuates. Keep a decimal point between digits ("22.5").
+        text = text.replacingOccurrences(
+            of: "(?<![0-9])[.]|[.](?![0-9])", with: " ", options: .regularExpression)
+
+        var out: [String] = []
+        for token in PhraseBook.tokens(text) {
+            // A separator only divides numbers when one has been spoken.
+            let afterNumber = out.last.map { startsWithDigit($0) || wordNumbers[$0] != nil || kiloWords.contains($0) || poundWords.contains($0) } ?? false
+            out.append(separators.contains(token) && afterNumber ? "@" : token)
         }
-        return best
+        return out
     }
 
     // MARK: - Numbers
@@ -183,7 +207,7 @@ public enum SetCommandParser {
         for token in spaced.split(separator: " ").map(String.init) {
             if token == "@" {
                 flushPending()
-            } else if let d = Double(token) {
+            } else if startsWithDigit(token), let d = Double(token) {
                 flushPending()
                 results.append(d)
             } else if let w = wordNumbers[token] {
@@ -223,26 +247,5 @@ public enum SetCommandParser {
         }
 
         return parts.reduce(0, +)
-    }
-
-    // MARK: - Word helpers (avoid matching inside other words)
-
-    private static func containsWord(_ text: String, _ word: String) -> Bool {
-        text.split(separator: " ").contains { $0 == Substring(word) }
-    }
-
-    private static func removeWord(_ text: String, _ word: String) -> String {
-        text.split(separator: " ").filter { $0 != Substring(word) }.joined(separator: " ")
-    }
-
-    private static func containsPhrase(_ text: String, _ phrase: String) -> Bool {
-        let padded = " \(text) "
-        return padded.contains(" \(phrase) ")
-    }
-
-    private static func removePhrase(_ text: String, _ phrase: String) -> String {
-        let padded = " \(text) "
-        return padded.replacingOccurrences(of: " \(phrase) ", with: " ")
-            .trimmingCharacters(in: .whitespaces)
     }
 }

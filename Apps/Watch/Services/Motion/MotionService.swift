@@ -36,9 +36,9 @@ final class MotionService {
     private let queue = OperationQueue()
 
     /// Fires when the detector believes the set ended (bar racked).
-    var onSetEnd: ((RepDetectionResult) -> Void)?
+    @ObservationIgnored var onSetEnd: (() -> Void)?
     /// Fires on each newly detected rep, for live coaching cues.
-    var onRep: ((DetectedRep, RepDetectionResult) -> Void)?
+    @ObservationIgnored var onRep: ((RepDetectionResult) -> Void)?
 
     init() {
         isAvailable = manager.isAccelerometerAvailable
@@ -110,12 +110,11 @@ final class MotionService {
         let result = analyse()
         if result.count > liveRepCount {
             liveRepCount = result.count
-            if let newest = result.reps.last {
-                onRep?(newest, result)
-            }
+            onRep?(result)
         }
-        if result.setEndTime != nil, result.count > 0 {
-            onSetEnd?(result)
+        // One stray bump while setting up isn't a set.
+        if result.setEndTime != nil, result.count >= 2 {
+            onSetEnd?()
         }
     }
 

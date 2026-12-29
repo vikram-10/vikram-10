@@ -38,21 +38,82 @@ struct ProgressionEngineTests {
 
     // MARK: - Increase
 
-    @Test func twoSessionsAtTopOfRangeIncreasesWeight() {
-        let h = [session(2, [(185, 10), (185, 10)]),
-                 session(9, [(185, 10), (185, 10)])]
+    /// BRIEF.md: "Hit top of range on all working sets last session → increase".
+    @Test func topOfRangeOnEverySetIncreasesWeight() {
+        let h = [session(2, [(185, 10), (185, 10)])]
         let s = ProgressionEngine.suggest(exercise: bench, history: h)
         #expect(s.action == .increaseWeight)
         #expect(s.weight == 190)   // 185 + 5 increment
     }
 
-    @Test func oneSessionAtTopHoldsAndAsksForRepeat() {
-        let h = [session(2, [(185, 10)]),
-                 session(9, [(185, 8)])]
+    @Test func topOfRangeOnOnlySomeSetsHolds() {
+        let h = [session(2, [(185, 10), (185, 8)])]
         let s = ProgressionEngine.suggest(exercise: bench, history: h)
         #expect(s.action == .hold)
         #expect(s.weight == 185)
         #expect(s.repsLow == 10 && s.repsHigh == 10)
+    }
+
+    @Test func lighterBackOffSetsDoNotBlockAnIncrease() {
+        let h = [session(2, [(135, 5), (185, 10), (185, 10), (155, 6)])]
+        #expect(ProgressionEngine.suggest(exercise: bench, history: h).weight == 190)
+    }
+
+    // MARK: - User targets
+
+    @Test func theUsersOwnRangeAndIncrementWin() {
+        let h = [session(2, [(185, 5), (185, 5)])]
+        let config = ProgressionConfig(repsLow: 3, repsHigh: 5, increment: 2.5)
+        let s = ProgressionEngine.suggest(exercise: bench, history: h, config: config)
+        #expect(s.action == .increaseWeight)
+        #expect(s.weight == 187.5)
+        #expect(s.repsLow == 3 && s.repsHigh == 5)
+    }
+
+    // MARK: - Units
+
+    @Test func kilogramHistoryStaysInKilogramsWithKilogramSteps() {
+        let date = Date()
+        let h = [SessionRecord(startedAt: date, sets: [
+            SetRecord(exerciseID: "bench-press", order: 0, weight: 80, unit: .kg, reps: 10, performedAt: date)])]
+        let s = ProgressionEngine.suggest(exercise: bench, history: h)
+        #expect(s.unit == .kg)
+        #expect(s.weight == 82.5)
+    }
+
+    // MARK: - Stalls
+
+    @Test func twoFlatWeeksDeloads() {
+        let h = [session(1, [(185, 8)]), session(8, [(185, 8)]), session(16, [(185, 8)])]
+        let s = ProgressionEngine.suggest(exercise: bench, history: h)
+        #expect(s.action == .deload)
+        #expect(s.weight == 165)   // 166.5 rounded to 5 lb
+    }
+
+    @Test func addingRepsIsNotAStall() {
+        let h = [session(1, [(185, 9)]), session(8, [(185, 8)]), session(16, [(185, 7)])]
+        #expect(ProgressionEngine.suggest(exercise: bench, history: h).action == .addReps)
+    }
+
+    @Test func rebuildingAfterADeloadIsNotAStall() {
+        let h = [session(1, [(165, 8)]), session(8, [(185, 8)]), session(16, [(185, 8)]), session(24, [(185, 8)])]
+        #expect(ProgressionEngine.suggest(exercise: bench, history: h).action == .addReps)
+    }
+
+    @Test func aDeloadAlwaysGetsLighter() {
+        let h = [session(2, [(10, 4)]), session(9, [(10, 4)])]
+        let s = ProgressionEngine.suggest(exercise: bench, history: h)
+        #expect(s.action == .deload)
+        #expect(s.weight == 5)
+    }
+
+    // MARK: - Bodyweight
+
+    @Test func bodyweightProgressesByReps() {
+        let h = [session(2, [(0, 12), (0, 12)])]
+        let s = ProgressionEngine.suggest(exercise: bench, history: h)
+        #expect(s.action == .addReps)
+        #expect(s.weight == 0 && s.repsLow == 13)
     }
 
     // MARK: - Add reps

@@ -3,7 +3,7 @@ import LiftCore
 
 public extension LoggedSet {
     func toSetRecord() -> SetRecord {
-        SetRecord(
+        var record = SetRecord(
             id: uuid,
             exerciseID: exerciseID,
             order: order,
@@ -15,6 +15,12 @@ public extension LoggedSet {
             performedAt: performedAt,
             modifiedAt: modifiedAt
         )
+        record.repConfidence = repConfidence
+        record.repTimestamps = repTimestamps
+        record.concentricAvg = concentricAvg
+        record.eccentricAvg = eccentricAvg
+        record.rawDataFile = rawDataFile
+        return record
     }
 }
 

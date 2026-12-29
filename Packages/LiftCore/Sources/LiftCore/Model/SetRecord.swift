@@ -1,6 +1,6 @@
 import Foundation
 
-public struct SetRecord: Codable, Sendable, Identifiable {
+public struct SetRecord: Codable, Sendable, Identifiable, Equatable {
     public var id: String
     public var exerciseID: String
     public var order: Int

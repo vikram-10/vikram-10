@@ -24,6 +24,8 @@
 	<string>Spotter reads your step count to tell you how far you are from your daily goal.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Spotter saves your lifting sessions to Health.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Spotter offers to start a workout when you arrive at your saved gym, even when the app is closed. Your location is never sent anywhere.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Spotter offers to start a workout when you arrive at your saved gym. Your location is never sent anywhere.</string>
 	<key>UIApplicationSceneManifest</key>

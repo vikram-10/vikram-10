@@ -1,264 +1,337 @@
 import Foundation
-import HealthKit
 import WatchKit
-import SwiftData
 import LiftCore
-import LiftData
 
+/// Runs a workout on the Watch: carries out what `WorkoutFlow` decides using
+/// the sensors, Health, haptics and the phone. Decisions belong in the flow,
+/// where they are tested.
 @Observable @MainActor
 final class WorkoutController {
 
-    enum Phase: Equatable {
-        case idle
-        case starting
-        case active
-        case armed(exerciseID: String, exerciseName: String, weight: Double, unit: Units)
-        case rest(endTime: Date, nextHint: String)
-        case ending
-        case summary(duration: TimeInterval, setCount: Int)
+    struct Summary: Equatable {
+        let duration: TimeInterval
+        let setCount: Int
     }
 
-    private(set) var phase: Phase = .idle
-    private(set) var elapsedSeconds: Int = 0
-    private(set) var lastSet: LogSetEntry? = nil
-    private(set) var sessionSets: [LogSetEntry] = []
+    /// "The one where I pull the handles down": candidates to say yes or next to.
+    struct Guess {
+        let command: SetCommand
+        var candidates: [ExerciseDef]?
+        var index = 0
+        var current: ExerciseDef? {
+            guard let candidates, candidates.indices.contains(index) else { return nil }
+            return candidates[index]
+        }
+    }
 
-    var suggestion: ConnectivityMessage.ExerciseSuggestion? = nil
+    private(set) var flow = WorkoutFlow(library: ExerciseCatalog.shared)
+    private(set) var summary: Summary?
+    private(set) var isSaving = false
+    private(set) var elapsedSeconds = 0
+    private(set) var notice: String?
+    private(set) var guess: Guess?
 
-    /// Reps the motion detector has counted in the current set. Shown live so
-    /// you can confirm the count without stopping to look at the phone.
-    private(set) var liveRepCount: Int = 0
+    /// Reps counted so far in the current set.
+    private(set) var liveRepCount = 0
     /// Current coaching cue, cleared a few seconds after it appears.
-    private(set) var activeCue: CoachingCue? = nil
-    /// Tempo summary for the set just finished, shown on the rest screen.
-    private(set) var lastTempoSummary: String? = nil
+    private(set) var activeCue: CoachingCue?
+    /// Tempo of the set just finished, shown while resting.
+    private(set) var lastTempoSummary: String?
 
-    private var lastCueRepIndex: Int? = nil
-    private var cueClearTask: Task<Void, Never>? = nil
-
-    private var sessionUUID = UUID().uuidString
-    private var sessionStart: Date = Date()
-    private var elapsedTimer: Timer? = nil
-    private var restTimer: Timer? = nil
+    let connectivity = WatchConnectivityService.shared
 
     private let health = HealthService()
     private let motion = MotionService()
-    let connectivity = WatchConnectivityService.shared
+    @ObservationIgnored private var sessionUUID = UUID().uuidString
+    @ObservationIgnored private var sessionStart = Date()
+    @ObservationIgnored private var clock: Timer?
+    @ObservationIgnored private var lastCueRepIndex: Int?
+    @ObservationIgnored private var cueClearTask: Task<Void, Never>?
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    @ObservationIgnored private var loggedIDs: Set<String> = []
+    @ObservationIgnored private var phrases: PhraseBook?
+    @ObservationIgnored private var phraseAliases: [String: String] = [:]
 
-    struct LogSetEntry: Identifiable {
-        let id: String
-        let exerciseID: String
-        let exerciseName: String
-        let weight: Double
-        let unit: Units
-        let reps: Int
-        let isWarmup: Bool
-        let source: SetSource
-        let order: Int
-        let performedAt: Date
-        var concentricAvg: Double? = nil
-        var eccentricAvg: Double? = nil
-        var repConfidence: Double? = nil
+    init() {
+        motion.onRep = { [weak self] result in self?.repDetected(result) }
+        motion.onSetEnd = { [weak self] in self?.endSet() }
+        syncGuidance()
     }
 
-    func startWorkout() async {
-        guard case .idle = phase else { return }
-        phase = .starting
+    var isWorkingOut: Bool { flow.phase != .idle || isSaving || summary != nil }
+    var carriedReps: Int { if case .armed(let set) = flow.phase { set.carriedReps } else { 0 } }
+
+    // MARK: - From the phone
+
+    /// Takes on the latest suggestions, routines and aliases.
+    func syncGuidance() {
+        let context = connectivity.watchContext
+        flow.guidance = Dictionary(context.suggestions.map { ($0.exerciseID, $0.guidance) }, uniquingKeysWith: { a, _ in a })
+        flow.routines = context.routines
+        flow.defaultRest = TimeInterval(context.defaultRestSeconds)
+        flow.defaultUnit = context.unit
+        flow.refreshNext()
+    }
+
+    // MARK: - Voice
+
+    /// Acts on something the lifter said. False when it made no sense, so the
+    /// caller can ask again.
+    @discardableResult
+    func hear(_ text: String) -> Bool {
+        guard let command = VoiceCommandParser.parse(text, phrases: phraseBook()) else { return false }
+
+        if guess != nil {
+            switch command {
+            case .confirm: acceptGuess(); return true
+            case .next: nextGuess(); return true
+            default: guess = nil
+            }
+        }
+        run(flow.handle(command, liveReps: liveRepCount + carriedReps, now: Date()))
+        return true
+    }
+
+    private func phraseBook() -> PhraseBook {
+        let aliases = connectivity.watchContext.aliases
+        if let phrases, phraseAliases == aliases { return phrases }
+        let book = PhraseBook(library: ExerciseCatalog.all, aliases: aliases)
+        phrases = book
+        phraseAliases = aliases
+        return book
+    }
+
+    // MARK: - Machine guesses
+
+    private func findGuesses(for command: SetCommand) {
+        let text = command.unresolved ?? command.transcript
+        guess = Guess(command: command)
+        Task {
+            let found = (try? await LexicalGuesser().guess(text, library: ExerciseCatalog.shared, limit: 5)) ?? []
+            guard guess?.command == command else { return }
+            guard !found.isEmpty else {
+                guess = nil
+                show("No idea. Try its name.")
+                return
+            }
+            guess?.candidates = found
+        }
+    }
+
+    func acceptGuess() {
+        guard let guess, let exercise = guess.current else { return }
+        self.guess = nil
+        run(flow.resolve(guess.command, as: exercise.id, now: Date()))
+    }
+
+    func nextGuess() {
+        guard let candidates = guess?.candidates, let index = guess?.index else { return }
+        if index + 1 < candidates.count {
+            guess?.index = index + 1
+        } else {
+            guess = nil
+            show("Out of guesses. Try its name.")
+        }
+    }
+
+    func dismissGuess() { guess = nil }
+
+    // MARK: - Touch
+
+    func start(routine: RoutinePlan? = nil) { run(flow.start(routine: routine)) }
+    func arm(exerciseID: String) { run(flow.arm(exerciseID: exerciseID)) }
+    func armNext() { run(flow.armNext()) }
+    func setWeight(_ weight: Double) { flow.setWeight(weight) }
+    func setUnit(_ unit: Units, weight: Double) { flow.setWeight(weight, unit: unit) }
+    func setWarmup(_ on: Bool) { flow.setWarmup(on) }
+    func setPendingReps(_ reps: Int) { flow.setPendingReps(reps) }
+    func confirmPending() { run(flow.confirmPending(now: Date())) }
+    func resumeSet() { run(flow.resumeSet()) }
+    func cancelSet() { run(flow.cancelSet()) }
+    func undo() { run(flow.handle(.undo, now: Date())) }
+    func skipRest() { flow.skipRest() }
+    func finishWorkout() { run(flow.finish(now: Date())) }
+
+    /// The set is over: read the final count and ask for agreement.
+    func endSet() {
+        guard case .armed = flow.phase else { return }
+        let result = motion.endSet()
+        lastTempoSummary = TempoCoach.summary(for: result)
+        run(flow.endSet(result, now: Date()))
+        haptic(.stop)
+    }
+
+    func resetToIdle() {
+        summary = nil
+        notice = nil
+        lastTempoSummary = nil
+        flow = WorkoutFlow(library: ExerciseCatalog.shared)
+        syncGuidance()
+    }
+
+    // MARK: - Effects
+
+    private func run(_ effects: [WorkoutFlow.Effect]) {
+        for effect in effects {
+            switch effect {
+            case .startWorkout: beginSession()
+            case .finishWorkout: endSession()
+            case .armSensors(let id): beginCounting(id)
+            case .stopSensors: stopCounting()
+            case .logged(let record): log(record)
+            case .removed(let id):
+                connectivity.send(ConnectivityMessage.SetRemoved(sessionUUID: sessionUUID, setUUID: id))
+                haptic(.click)
+            case .restEnded: haptic(.notification)
+            case .learnedAlias(let phrase, let id): connectivity.remember(alias: phrase, exerciseID: id)
+            case .needsGuess(let command): findGuesses(for: command)
+            case .notice(let text): show(text)
+            }
+        }
+    }
+
+    private func beginSession() {
+        summary = nil
         sessionUUID = UUID().uuidString
         sessionStart = Date()
-        sessionSets = []
-        lastSet = nil
-
-        do {
-            try await health.startSession()
-        } catch {
-            phase = .idle
-            return
+        elapsedSeconds = 0
+        lastTempoSummary = nil
+        connectivity.send(ConnectivityMessage.WorkoutStarted(
+            sessionUUID: sessionUUID, startedAt: sessionStart, routineID: flow.routine?.id))
+        startClock()
+        Task {
+            // Logging must work even if Health says no.
+            do { try await health.startSession() } catch { show("Not saving to Health") }
         }
-
-        connectivity.send(
-            ConnectivityMessage.WorkoutStarted(sessionUUID: sessionUUID, startedAt: sessionStart)
-        )
-
-        phase = .active
-        startElapsedTimer()
     }
 
-    func armSet(exerciseID: String, exerciseName: String, weight: Double, unit: Units) {
-        guard case .active = phase else { return }
-        phase = .armed(exerciseID: exerciseID, exerciseName: exerciseName, weight: weight, unit: unit)
+    private func endSession() {
+        clock?.invalidate()
+        clock = nil
+        motion.stop()
+        activeCue = nil
+        cueClearTask?.cancel()
+        guess = nil
+        isSaving = true
+        let ended = Date()
+        connectivity.send(ConnectivityMessage.WorkoutEnded(sessionUUID: sessionUUID, endedAt: ended))
+        Task {
+            await health.endSession()
+            isSaving = false
+            summary = Summary(duration: ended.timeIntervalSince(sessionStart), setCount: flow.sets.count)
+        }
+    }
 
+    private func log(_ record: SetRecord) {
+        let isNew = !loggedIDs.contains(record.id)
+        loggedIDs.insert(record.id)
+        if isNew {
+            health.addSetMarker(exerciseName: ExerciseCatalog.find(id: record.exerciseID)?.name ?? record.exerciseID,
+                                reps: record.reps)
+        }
+        connectivity.send(ConnectivityMessage.SetLogged(
+            sessionUUID: sessionUUID,
+            setUUID: record.id,
+            exerciseID: record.exerciseID,
+            order: record.order,
+            weight: record.weight,
+            unit: record.unit.rawValue,
+            reps: record.reps,
+            isWarmup: record.isWarmup,
+            source: record.source.rawValue,
+            performedAt: record.performedAt,
+            concentricAvg: record.concentricAvg,
+            eccentricAvg: record.eccentricAvg,
+            repConfidence: record.repConfidence,
+            repTimestamps: record.repTimestamps
+        ))
+        haptic(.success)
+    }
+
+    // MARK: - Counting
+
+    private func beginCounting(_ exerciseID: String) {
         liveRepCount = 0
         activeCue = nil
         lastCueRepIndex = nil
+        lastTempoSummary = nil
+        motion.beginSet(profile: ExerciseCatalog.find(id: exerciseID)?.repProfile ?? RepProfile())
+        haptic(.start)
+    }
 
-        let profile = ExerciseCatalog.find(id: exerciseID)?.repProfile ?? RepProfile()
-        motion.onRep = { [weak self] _, result in
-            Task { @MainActor [weak self] in self?.handleDetectedRep(result) }
-        }
-        motion.beginSet(profile: profile)
+    private func stopCounting() {
+        _ = motion.endSet()
+        liveRepCount = 0
+        activeCue = nil
+        cueClearTask?.cancel()
     }
 
     /// Live rep feedback and tempo coaching while a set is in progress.
-    private func handleDetectedRep(_ result: RepDetectionResult) {
+    private func repDetected(_ result: RepDetectionResult) {
+        guard case .armed = flow.phase else { return }
         liveRepCount = result.count
 
-        guard let cue = TempoCoach.evaluate(reps: result.reps, lastCueRepIndex: lastCueRepIndex)
-        else { return }
-
+        guard let cue = TempoCoach.evaluate(reps: result.reps, lastCueRepIndex: lastCueRepIndex) else { return }
         lastCueRepIndex = result.count - 1
         activeCue = cue
-        playHaptic(for: cue)
+        haptic(cue.haptic.watchHaptic)
 
-        // Cues are transient; leaving one on screen makes the next one
-        // unreadable and the screen noisy.
+        // Cues are transient; leaving one on screen makes the next unreadable.
         cueClearTask?.cancel()
-        cueClearTask = Task { @MainActor [weak self] in
+        cueClearTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
             self?.activeCue = nil
         }
     }
 
-    private func playHaptic(for cue: CoachingCue) {
-        switch cue.haptic {
-        case .directionUp: WKInterfaceDevice.current().play(.directionUp)
-        case .directionDown: WKInterfaceDevice.current().play(.directionDown)
-        case .notification: WKInterfaceDevice.current().play(.notification)
-        case .success: WKInterfaceDevice.current().play(.success)
+    // MARK: - Clock and feedback
+
+    private func startClock() {
+        clock?.invalidate()
+        clock = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.tick() }
         }
     }
 
-    func commitSet(reps: Int, isWarmup: Bool = false, restSeconds: Int = 90, source: SetSource = .tap) {
-        guard case .armed(let exerciseID, let exerciseName, let weight, let unit) = phase else { return }
-
-        let motionResult = motion.endSet()
-        lastTempoSummary = TempoCoach.summary(for: motionResult)
-        activeCue = nil
-        cueClearTask?.cancel()
-
-        let entry = LogSetEntry(
-            id: UUID().uuidString,
-            exerciseID: exerciseID,
-            exerciseName: exerciseName,
-            weight: weight,
-            unit: unit,
-            reps: reps,
-            isWarmup: isWarmup,
-            source: source,
-            order: sessionSets.count,
-            performedAt: Date(),
-            concentricAvg: motionResult.concentricAvg,
-            eccentricAvg: motionResult.eccentricAvg,
-            repConfidence: motionResult.count > 0 ? motionResult.confidence : nil
-        )
-        sessionSets.append(entry)
-        lastSet = entry
-        health.addSetMarker(exerciseName: exerciseName, reps: reps)
-        connectivity.send(ConnectivityMessage.SetLogged(
-            sessionUUID: sessionUUID,
-            setUUID: entry.id,
-            exerciseID: exerciseID,
-            order: entry.order,
-            weight: weight,
-            unit: unit.rawValue,
-            reps: reps,
-            isWarmup: isWarmup,
-            source: source.rawValue,
-            performedAt: entry.performedAt,
-            concentricAvg: entry.concentricAvg,
-            eccentricAvg: entry.eccentricAvg,
-            repConfidence: entry.repConfidence
-        ))
-
-        let hint = lastTempoSummary
-            ?? suggestion.map { s in "Next: \(String(format: "%.0f", s.weight))\(s.unit) × \(s.repsLow)–\(s.repsHigh)" }
-            ?? ""
-        let endTime = Date().addingTimeInterval(TimeInterval(restSeconds))
-        phase = .rest(endTime: endTime, nextHint: hint)
-        scheduleRestEnd(at: endTime)
+    private func tick() {
+        let now = Date()
+        let elapsed = Int(now.timeIntervalSince(sessionStart))
+        if elapsed != elapsedSeconds { elapsedSeconds = elapsed }
+        // Work on a copy so an uneventful tick doesn't redraw every view.
+        var ticked = flow
+        let effects = ticked.tick(now: now)
+        guard !effects.isEmpty else { return }
+        flow = ticked
+        run(effects)
     }
 
-    func skipRest() {
-        restTimer?.invalidate()
-        restTimer = nil
-        phase = .active
-    }
-
-    func finishWorkout() async {
-        elapsedTimer?.invalidate()
-        restTimer?.invalidate()
-        let duration = Date().timeIntervalSince(sessionStart)
-        let count = sessionSets.count
-        phase = .ending
-        motion.stop()
-        cueClearTask?.cancel()
-        await health.endSession()
-        connectivity.send(ConnectivityMessage.WorkoutEnded(sessionUUID: sessionUUID, endedAt: Date()))
-        phase = .summary(duration: duration, setCount: count)
-    }
-
-    /// Drains anything parked by a Siri intent while the app was cold.
-    /// Called when the workout UI appears.
-    func drainPendingIntent() async {
-        let inbox = PendingSetInbox.shared
-
-        if inbox.consumeStartRequest(), case .idle = phase {
-            await startWorkout()
-        }
-
-        guard let command = inbox.consumeCommand(), let id = command.exerciseID else { return }
-
-        // A set can only be armed from .active; if a workout isn't running,
-        // start one first so a Siri-dictated set isn't silently dropped.
-        if case .idle = phase { await startWorkout() }
-        guard case .active = phase else { return }
-
-        armSet(
-            exerciseID: id,
-            exerciseName: command.exerciseName,
-            weight: command.weight ?? 0,
-            unit: command.unit ?? .lb
-        )
-        if let reps = command.reps, command.isComplete {
-            commitSet(reps: reps, isWarmup: command.isWarmup, source: .siri)
+    func show(_ text: String) {
+        notice = text
+        noticeTask?.cancel()
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            self?.notice = nil
         }
     }
 
-    func resetToIdle() {
-        phase = .idle
-        elapsedSeconds = 0
-        sessionSets = []
-        lastSet = nil
-        liveRepCount = 0
-        activeCue = nil
-        lastTempoSummary = nil
-    }
-
-    private func startElapsedTimer() {
-        elapsedTimer?.invalidate()
-        elapsedSeconds = 0
-        elapsedTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.elapsedSeconds += 1
-            }
-        }
-    }
-
-    private func scheduleRestEnd(at endTime: Date) {
-        restTimer?.invalidate()
-        let interval = endTime.timeIntervalSinceNow
-        guard interval > 0 else { phase = .active; return }
-        restTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.phase = .active
-            }
-        }
-    }
+    private func haptic(_ type: WKHapticType) { WKInterfaceDevice.current().play(type) }
 
     var elapsedFormatted: String {
-        let m = elapsedSeconds / 60
-        let s = elapsedSeconds % 60
-        return String(format: "%d:%02d", m, s)
+        elapsedSeconds >= 3600
+            ? String(format: "%d:%02d:%02d", elapsedSeconds / 3600, elapsedSeconds / 60 % 60, elapsedSeconds % 60)
+            : String(format: "%d:%02d", elapsedSeconds / 60, elapsedSeconds % 60)
+    }
+}
+
+private extension CoachingCue.Haptic {
+    var watchHaptic: WKHapticType {
+        switch self {
+        case .directionUp: .directionUp
+        case .directionDown: .directionDown
+        case .notification: .notification
+        case .success: .success
+        }
     }
 }

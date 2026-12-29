@@ -7,6 +7,13 @@ struct OverloadApp: App {
     private let persistence = PersistenceController.shared
     @State private var stepService = StepReminderService()
     @State private var gymMonitor = GymMonitor()
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        // Before any view: iOS also launches the app in the background to
+        // deliver sets from the Watch.
+        PhoneConnectivityService.shared.configure(context: persistence.container.mainContext)
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -16,13 +23,16 @@ struct OverloadApp: App {
                 .environment(gymMonitor)
                 .task { await runStartupTasks() }
         }
+        // Edits to history, ranges and routines reach the Watch on the way out.
+        .onChange(of: scenePhase) { _, _ in
+            CoachingService.syncWatch(from: persistence.container.mainContext)
+        }
     }
 
     @MainActor
     private func runStartupTasks() async {
         KeychainStore.migrateFromUserDefaults()
         try? runDedupPass(context: persistence.container.mainContext)
-        PhoneConnectivityService.shared.configure(context: persistence.container.mainContext)
         if ProcessInfo.processInfo.arguments.contains("-UITestSeedData") {
             UITestSeed.populate(context: persistence.container.mainContext)
         }

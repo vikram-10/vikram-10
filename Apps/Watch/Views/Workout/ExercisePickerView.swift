@@ -1,43 +1,37 @@
 import SwiftUI
 import LiftCore
 
+/// The touch fallback. Lifts you actually do come first.
 struct ExercisePickerView: View {
     @Environment(WorkoutController.self) private var controller
+    @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
 
-    private let exercises = ExerciseCatalog.all
-
-    var filtered: [ExerciseDef] {
-        guard !searchText.isEmpty else { return exercises }
-        let q = searchText.lowercased()
-        return exercises.filter {
-            $0.name.lowercased().contains(q) ||
-            $0.aliases.contains { $0.lowercased().contains(q) }
+    private var results: [ExerciseDef] {
+        if searchText.isEmpty {
+            return controller.connectivity.watchContext.suggestions.compactMap { ExerciseCatalog.find(id: $0.exerciseID) }
         }
+        return Array(ExerciseCatalog.search(searchText).prefix(40))
     }
 
     var body: some View {
         List {
-            ForEach(filtered) { exercise in
+            if results.isEmpty {
+                Text(searchText.isEmpty ? "Search for a lift, or say its name." : "No match")
+                    .font(DS.WatchType.label)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(results) { exercise in
                 Button {
-                    let suggestion = controller.connectivity.watchContext.suggestions.first {
-                        $0.exerciseID == exercise.id
-                    }
-                    let weight = suggestion.map { $0.weight } ?? 0
-                    let unit = Units(rawValue: suggestion?.unit ?? "lb") ?? .lb
-                    controller.armSet(
-                        exerciseID: exercise.id,
-                        exerciseName: exercise.shortName,
-                        weight: weight,
-                        unit: unit
-                    )
+                    controller.arm(exerciseID: exercise.id)
+                    dismiss()
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(exercise.shortName).font(DS.WatchType.body.weight(.semibold))
-                        if let s = controller.connectivity.watchContext.suggestions.first(where: { $0.exerciseID == exercise.id }) {
-                            Text(String(format: "%.0f", s.weight) + " \(s.unit) · \(s.repsLow)–\(s.repsHigh) reps")
-                                .font(.caption)
-                                .foregroundStyle(.teal)
+                        if let g = controller.flow.guidance[exercise.id] {
+                            Text("\(ProgressionEngine.format(g.weight)) \(g.unit.symbol) · \(g.repsLow)–\(g.repsHigh)")
+                                .font(DS.WatchType.caption)
+                                .foregroundStyle(DS.Palette.suggestion)
                         }
                     }
                 }

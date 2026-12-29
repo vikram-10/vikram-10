@@ -104,7 +104,12 @@ public struct RepDetector: Sendable {
             ))
         }
 
-        let setEnd = detectSetEnd(filtered, threshold: threshold, startTime: startTime)
+        // Only quiet after the last rep can end a set. Standing still between
+        // arming and unracking is quiet too, and must not end it on rep one.
+        let setEnd = reps.last.flatMap { last in
+            detectSetEnd(filtered, threshold: threshold, startTime: startTime,
+                         from: Int((last.peakTime - startTime) * sampleRate))
+        }
         return RepDetectionResult(
             reps: reps,
             confidence: confidence(for: reps, noise: noise, threshold: threshold),
@@ -145,7 +150,7 @@ public struct RepDetector: Sendable {
     // MARK: - Set end
 
     /// The set is over once the envelope stays quiet for `setEndSilence`.
-    private func detectSetEnd(_ filtered: [Double], threshold: Double, startTime: Double) -> Double? {
+    private func detectSetEnd(_ filtered: [Double], threshold: Double, startTime: Double, from first: Int) -> Double? {
         let window = Swift.max(2, Int(0.5 * sampleRate))
         let env = Signal.rmsEnvelope(filtered, window: window)
         let quiet = threshold * 0.35
@@ -153,7 +158,7 @@ public struct RepDetector: Sendable {
         guard needed > 0 else { return nil }
 
         var run = 0
-        for i in 0..<env.count {
+        for i in Swift.min(Swift.max(0, first), env.count)..<env.count {
             if env[i] < quiet {
                 run += 1
                 if run >= needed {

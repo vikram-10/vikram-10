@@ -87,11 +87,13 @@ public struct ExerciseLibrary: Sendable {
             let best = Self.similarity(q, Self.normalize(def.name))
             return (def, overlap * 2 + best)
         }
-        return scored
-            .filter { $0.1 > 0 }
+        let hinted = MovementHints.ids(for: phrase).compactMap { byID[$0] }
+        let hintedIDs = Set(hinted.map(\.id))
+        let ranked = scored
+            .filter { $0.1 > 0 && !hintedIDs.contains($0.0.id) }
             .sorted { $0.1 > $1.1 }
-            .prefix(limit)
             .map(\.0)
+        return Array((hinted + ranked).prefix(limit))
     }
 
     public func search(_ query: String) -> [ExerciseDef] {

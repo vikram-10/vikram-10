@@ -1,91 +1,72 @@
 import SwiftUI
 import WatchKit
+import LiftCore
 
-/// Between-set rest. The countdown is the hero; the next-set hint sits under
-/// it so you know what you're walking back to without tapping anything.
+/// Between-set rest. The countdown is the hero; under it, what you're walking
+/// back to. The flow ends the rest; this only draws it.
 struct RestTimerView: View {
     @Environment(WorkoutController.self) private var controller
     let endTime: Date
-    let nextHint: String
+    let speak: () -> Void
 
-    @State private var remaining: Int = 0
-    @State private var total: Int = 1
+    @State private var started = Date()
     @State private var warned = false
 
-    private var progress: Double {
-        guard total > 0 else { return 0 }
-        return 1 - (Double(remaining) / Double(total))
-    }
-
-    private var isFinalCountdown: Bool { remaining <= 10 && remaining > 0 }
-
     var body: some View {
-        VStack(spacing: DS.Space.sm) {
-            ZStack {
-                ProgressRing(
-                    progress: progress,
-                    tint: isFinalCountdown ? DS.Palette.caution : DS.Palette.accent,
-                    lineWidth: 6
-                )
+        VStack(spacing: DS.Space.xs) {
+            justLogged
 
-                VStack(spacing: 0) {
-                    Text("\(remaining)")
-                        .font(DS.WatchType.hero)
+            TimelineView(.periodic(from: .now, by: 0.5)) { timeline in
+                let remaining = max(0, Int(endTime.timeIntervalSince(timeline.date).rounded(.up)))
+                let total = max(1, endTime.timeIntervalSince(started))
+                let ending = remaining <= 10
+                ZStack {
+                    ProgressRing(progress: 1 - Double(remaining) / total,
+                                 tint: ending ? DS.Palette.caution : DS.Palette.accent, lineWidth: 5)
+                    Text(remaining >= 60 ? String(format: "%d:%02d", remaining / 60, remaining % 60) : "\(remaining)")
+                        .font(DS.WatchType.value)
                         .monospacedDigit()
-                        .foregroundStyle(isFinalCountdown ? DS.Palette.caution : .primary)
-                        .contentTransition(.numericText(countsDown: true))
-                        .animation(DS.Motion.snappy, value: remaining)
-
-                    Text("rest")
-                        .font(DS.WatchType.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ending ? DS.Palette.caution : .primary)
+                }
+                // One tap at ten seconds, so you can start setting up.
+                .onChange(of: ending) { _, now in
+                    if now, !warned { warned = true; WKInterfaceDevice.current().play(.directionUp) }
                 }
             }
-            .frame(width: 104, height: 104)
+            .frame(minWidth: 70, maxWidth: 88, minHeight: 70, maxHeight: 88)
 
-            if !nextHint.isEmpty {
-                Text(nextHint)
+            if let next = controller.flow.next {
+                Text("Next: \(next.exerciseName) \(next.load) × \(next.repTarget)")
                     .font(DS.WatchType.label)
                     .foregroundStyle(DS.Palette.suggestion)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .padding(.horizontal, DS.Space.sm)
-                    .transition(.opacity)
+                    .minimumScaleFactor(0.7)
+            } else if let tempo = controller.lastTempoSummary {
+                Text(tempo).font(DS.WatchType.label).foregroundStyle(.secondary)
             }
 
-            Button {
-                controller.skipRest()
-            } label: {
-                Text("Skip")
-                    .font(DS.WatchType.body)
-                    .frame(maxWidth: .infinity, minHeight: 36)
+            HStack(spacing: DS.Space.xs) {
+                MicButton(action: speak)
+                    .handGestureShortcut(.primaryAction)
+                Button { controller.skipRest() } label: {
+                    Text("Skip").font(DS.WatchType.body).frame(minWidth: 44, minHeight: 40)
+                }
+                .buttonStyle(.bordered)
             }
-            .buttonStyle(.bordered)
         }
-        .padding(.horizontal, DS.Space.sm)
-        .onAppear {
-            total = max(1, Int(endTime.timeIntervalSinceNow.rounded(.up)))
-            tick()
-        }
-        .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) { _ in
-            tick()
-        }
+        .padding(.horizontal, DS.Space.xs)
     }
 
-    private func tick() {
-        let next = max(0, Int(endTime.timeIntervalSinceNow.rounded(.up)))
-
-        // One warning tap at ten seconds, so you can start setting up.
-        if next <= 10 && !warned && next > 0 {
-            warned = true
-            WKInterfaceDevice.current().play(.directionUp)
-        }
-
-        remaining = next
-        if next == 0 {
-            WKInterfaceDevice.current().play(.notification)
-            controller.skipRest()
+    @ViewBuilder
+    private var justLogged: some View {
+        if let last = controller.flow.sets.last {
+            Label("\(ExerciseCatalog.find(id: last.exerciseID)?.shortName ?? "") \(ProgressionEngine.format(last.weight)) × \(last.reps)",
+                  systemImage: "checkmark")
+                .font(DS.WatchType.caption)
+                .foregroundStyle(DS.Palette.accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
     }
 }

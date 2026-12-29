@@ -10,6 +10,8 @@ struct ProgressTabView: View {
     @Query(sort: \WorkoutSession.startedAt, order: .reverse)
     private var sessions: [WorkoutSession]
 
+    @Environment(\.modelContext) private var context
+    @State private var suggestions: [ProgressionSuggestion] = []
     @State private var selectedExerciseID: String?
     @State private var range: Range = .threeMonths
 
@@ -43,6 +45,7 @@ struct ProgressTabView: View {
         }
         .onAppear {
             if selectedExerciseID == nil { selectedExerciseID = trackedExercises.first?.id }
+            suggestions = CoachingService.suggestions(in: context)
         }
     }
 
@@ -50,6 +53,7 @@ struct ProgressTabView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Space.lg) {
                 exercisePicker
+                direction
                 rangePicker
 
                 if points.count >= 2 {
@@ -69,6 +73,17 @@ struct ProgressTabView: View {
         }
         .animation(DS.Motion.standard, value: selectedExerciseID)
         .animation(DS.Motion.standard, value: range)
+    }
+
+    /// Which way this lift is heading, and what to do about it.
+    @ViewBuilder
+    private var direction: some View {
+        if let s = suggestions.first(where: { $0.exerciseID == selectedExerciseID }),
+           let exercise = ExerciseCatalog.find(id: s.exerciseID) {
+            SuggestionRow(exercise: exercise, suggestion: s)
+                .padding(DS.Space.md)
+                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: DS.Radius.md))
+        }
     }
 
     // MARK: - Controls

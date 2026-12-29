@@ -153,6 +153,18 @@ struct RepDetectorTests {
         }
     }
 
+    /// Standing still between saying the lift and unracking the bar used to
+    /// end the set on the first rep.
+    @Test func quietBeforeTheFirstRepDoesNotEndTheSet() {
+        let still = [Double](repeating: 1.0, count: 50 * 8)
+        let lifting = still + Self.syntheticSet(reps: 5, period: 2.0, noise: 0.01)
+        #expect(RepDetector(sampleRate: 50).detect(magnitude: lifting).setEndTime == nil)
+
+        let racked = still + Self.syntheticSet(reps: 5, period: 2.0, noise: 0.01, trailingSilence: 6.0)
+        let end = RepDetector(sampleRate: 50).detect(magnitude: racked).setEndTime
+        #expect((end ?? 0) > 15, "got \(String(describing: end))")
+    }
+
     @Test func noSetEndWhileStillMoving() {
         let signal = Self.syntheticSet(reps: 10, period: 2.0, noise: 0.01)
         let r = RepDetector(sampleRate: 50).detect(magnitude: signal)

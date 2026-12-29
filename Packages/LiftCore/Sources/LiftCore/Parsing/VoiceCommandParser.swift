@@ -22,6 +22,8 @@ public enum VoiceCommand: Equatable, Sendable {
     /// "start push day" — the spoken name, resolved against saved routines by
     /// the caller, which is the only side that knows them.
     case startRoutine(String)
+    /// "start workout", with no routine named.
+    case startWorkout
     case finish
     /// "what weight today"
     case queryWeight
@@ -35,6 +37,10 @@ public enum VoiceCommandParser {
         _ raw: String,
         library: [ExerciseDef] = ExerciseDef.seed
     ) -> VoiceCommand? {
+        parse(raw, phrases: PhraseBook(library: library))
+    }
+
+    public static func parse(_ raw: String, phrases: PhraseBook) -> VoiceCommand? {
         let text = normalize(raw)
         guard !text.isEmpty else { return nil }
 
@@ -43,8 +49,12 @@ public enum VoiceCommandParser {
         if let seconds = restDuration(text) { return .rest(seconds) }
         if let delta = adjustment(text) { return .adjust(delta) }
         if let routine = routine(text) { return .startRoutine(routine) }
-        if let set = SetCommandParser.parse(raw, library: library) { return .setAnnounce(set) }
-        return nil
+        guard let set = SetCommandParser.read(raw, phrases: phrases) else { return nil }
+        if set.exerciseID != nil || set.weight != nil || set.reps != nil { return .setAnnounce(set) }
+        // Nothing but unknown words: a machine description, if there is enough
+        // of it to be one rather than a cough.
+        let isDescription = set.unresolved.map { $0.split(separator: " ").count >= 2 } ?? false
+        return isDescription ? .setAnnounce(set) : nil
     }
 
     // MARK: - Fixed phrases
@@ -54,7 +64,8 @@ public enum VoiceCommandParser {
         (["undo", "undo that", "delete that", "scratch that", "cancel that", "oops"], .undo),
         (["next", "next one", "next guess", "next exercise", "skip"], .next),
         (["yes", "yeah", "yep", "yup", "correct", "confirm", "got it", "that's right", "thats right", "ok", "okay"], .confirm),
-        (["finish", "finish workout", "done", "i'm done", "im done", "end workout", "finished", "that's it", "thats it"], .finish),
+        (["start", "start workout", "start a workout", "start the workout", "start my workout", "begin workout", "let's go", "lets go", "start lifting"], .startWorkout),
+        (["finish", "finish workout", "end the workout", "finish the workout", "stop workout", "done", "i'm done", "im done", "end workout", "finished", "that's it", "thats it"], .finish),
         (["what weight", "what weight today", "what should i lift", "what's my weight", "whats my weight", "how much", "what's next", "whats next"], .queryWeight),
     ]
 
