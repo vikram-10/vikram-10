@@ -26,80 +26,109 @@ struct LogSetIntent: AppIntent {
         Summary("Log \(\.$spokenSet)")
     }
 
-    /// Open the app so the parse can be confirmed; a mis-heard weight should
-    /// never be written silently.
-    static let openAppWhenRun: Bool = true
+    #if os(watchOS)
+    /// The Watch shows what it heard and logs it unless corrected.
+    static let openAppWhenRun = true
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard let command = SetCommandParser.parse(spokenSet, library: ExerciseCatalog.all) else {
-            return .result(dialog: "I couldn't read that as a set. Try \"bench 185 for 8\".")
-        }
-
-        PendingSetInbox.shared.submit(command)
-
-        guard command.isComplete else {
-            var missing: [String] = []
-            if command.exerciseID == nil { missing.append("the exercise") }
-            if command.weight == nil { missing.append("the weight") }
-            if command.reps == nil { missing.append("the reps") }
-            return .result(dialog: "I got part of that. I still need \(missing.joined(separator: " and ")).")
-        }
-
-        let weight = command.weight.map { String(format: "%.0f", $0) } ?? ""
-        let unit = (command.unit ?? .lb).symbol
-        let reps = command.reps.map(String.init) ?? ""
-        return .result(dialog: "\(command.exerciseName), \(weight) \(unit) for \(reps). Confirm in Spotter.")
+        IntentInbox.shared.post(.speech(spokenSet))
+        return .result(dialog: "Got it.")
     }
+    #else
+    /// The phone has no workout screen, so it saves the set and says so.
+    static let openAppWhenRun = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let context = PersistenceController.shared.container.mainContext
+        return .result(dialog: "\(SpokenSetLogger.log(spokenSet, in: context))")
+    }
+    #endif
 }
 
-/// Starts a workout from the Action button or Siri.
-struct StartWorkoutIntent: AppIntent {
+/// What a workout launched from the Action button is. One style is enough:
+/// routines are picked by voice once it's running.
+enum LiftingStyle: String, AppEnum {
+    case strength
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Workout"
+    static let caseDisplayRepresentations: [LiftingStyle: DisplayRepresentation] = [.strength: "Lifting"]
+}
+
+#if os(watchOS)
+/// Starts a workout from Siri, or from the Action button on Apple Watch Ultra,
+/// which offers only intents that adopt the system's `StartWorkoutIntent`.
+struct StartLiftingIntent: StartWorkoutIntent {
     static let title: LocalizedStringResource = "Start Workout"
-    static let description = IntentDescription(
-        "Start a lifting session in Spotter.",
-        categoryName: "Workout"
-    )
-    static let openAppWhenRun: Bool = true
+    static let description = IntentDescription("Start a lifting session in Spotter.", categoryName: "Workout")
+    static var suggestedWorkouts: [StartLiftingIntent] { [StartLiftingIntent(style: .strength)] }
+
+    @Parameter(title: "Workout", default: .strength)
+    var workoutStyle: LiftingStyle
+
+    init() {}
+    init(style: LiftingStyle) { workoutStyle = style }
+
+    var displayRepresentation: DisplayRepresentation { "Lifting" }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        IntentInbox.shared.post(.startWorkout)
+        // Pressing the Action button again mid-workout opens the mic.
+        return .result(actionButtonIntent: SpeakIntent())
+    }
+}
+#else
+/// On the phone the Watch does the work, so this only wakes it. The system's
+/// `StartWorkoutIntent` insists on opening the app that runs it.
+struct StartLiftingIntent: AppIntent {
+    static let title: LocalizedStringResource = "Start Workout"
+    static let description = IntentDescription("Start a lifting session on your Apple Watch.", categoryName: "Workout")
+    static let openAppWhenRun = false
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        PendingSetInbox.shared.requestWorkoutStart()
-        return .result(dialog: "Starting your workout.")
+        let started = await WatchLauncher.startWorkout()
+        return .result(dialog: started ? "Starting on your Watch." : "I couldn't reach your Watch. Open Spotter there to start.")
+    }
+}
+#endif
+
+#if os(watchOS)
+/// Opens the mic for the next set.
+struct SpeakIntent: AppIntent {
+    static let title: LocalizedStringResource = "Speak to Spotter"
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        IntentInbox.shared.post(.openMic)
+        return .result()
     }
 }
 
-/// Hand-off point between an intent and the running app.
-///
-/// Intents can fire while the app is cold, so the parsed command is parked
-/// here and drained by the workout UI once it is on screen.
-@Observable
-@MainActor
-final class PendingSetInbox {
-    static let shared = PendingSetInbox()
+/// Hand-off from an intent to the running app. Intents can fire while the app
+/// is still launching, so requests wait here until the root view takes them.
+@Observable @MainActor
+final class IntentInbox {
+    static let shared = IntentInbox()
     private init() {}
 
-    private(set) var pendingCommand: SetCommand?
-    private(set) var startRequested = false
+    enum Request: Equatable { case startWorkout, speech(String), openMic }
 
-    func submit(_ command: SetCommand) { pendingCommand = command }
-    func requestWorkoutStart() { startRequested = true }
-
-    func consumeCommand() -> SetCommand? {
-        defer { pendingCommand = nil }
-        return pendingCommand
-    }
-
-    func consumeStartRequest() -> Bool {
-        defer { startRequested = false }
-        return startRequested
+    private(set) var requests: [Request] = []
+    func post(_ request: Request) { requests.append(request) }
+    func takeAll() -> [Request] {
+        defer { requests = [] }
+        return requests
     }
 }
+#endif
 
 struct SpotterShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
-            intent: StartWorkoutIntent(),
+            intent: StartLiftingIntent(),
             phrases: [
                 "Start a workout in \(.applicationName)",
                 "Start lifting in \(.applicationName)",

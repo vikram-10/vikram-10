@@ -101,10 +101,13 @@ public enum ConnectivityMessage {
         public let repsHigh: Int
         public let rationale: String
         public var restSeconds: Int? = nil
+        public var tensionSeconds: Int? = nil
+        public var headline: String? = nil
 
         var guidance: ExerciseGuidance {
             ExerciseGuidance(exerciseID: exerciseID, weight: weight, unit: Units(rawValue: unit) ?? .lb,
-                             repsLow: repsLow, repsHigh: repsHigh, rationale: rationale, restSeconds: restSeconds)
+                             repsLow: repsLow, repsHigh: repsHigh, rationale: rationale, headline: headline ?? "",
+                             restSeconds: restSeconds, tensionSeconds: tensionSeconds)
         }
     }
     public struct DailyNutrition: Codable, Sendable, Equatable {

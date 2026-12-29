@@ -1,72 +1,98 @@
 import SwiftUI
 import LiftCore
 
-/// During a set. The rep count is the hero; the crown changes the weight.
+/// During a set. Reps are the hero; the ring around them is time under
+/// tension, full at the moment to let go. The crown changes the weight.
 struct LiveSetView: View {
     @Environment(WorkoutController.self) private var controller
     let set: ActiveSet
     let speak: () -> Void
     @State private var showOptions = false
 
+    private var reps: Int { controller.liveRepCount + set.carriedReps }
+
     var body: some View {
         VStack(spacing: DS.Space.xs) {
-            Text(set.isWarmup ? "\(set.exerciseName) · warmup" : set.exerciseName)
-                .font(DS.WatchType.label)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            HStack(alignment: .firstTextBaseline, spacing: DS.Space.sm) {
+                Text(set.isWarmup ? "Warmup" : set.exerciseName)
+                    .font(DS.WatchType.label)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(set.load)
+                    .font(DS.WatchType.title)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
+                    .fixedSize()
+                    .layoutPriority(1)
+            }
+            .focusable()
+            .digitalCrownRotation(weight, from: 0, through: 1500, by: set.unit == .lb ? 2.5 : 1.25,
+                                  sensitivity: .low, isHapticFeedbackEnabled: true)
+            .accessibilityElement(children: .combine)
 
-            Text(set.load)
-                .font(DS.WatchType.title)
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .focusable()
-                .digitalCrownRotation(weight, from: 0, through: 1500, by: set.unit == .lb ? 2.5 : 1.25,
-                                      sensitivity: .low, isHapticFeedbackEnabled: true)
-                .accessibilityLabel("Weight \(set.load)")
+            // Ticks only once there is something to time.
+            TimelineView(.periodic(from: .now, by: controller.tension.startedAt == nil ? 60 : 0.5)) { timeline in
+                ring(at: timeline.date)
+            }
 
-            Spacer(minLength: 0)
-
-            Text("\(controller.liveRepCount + set.carriedReps)")
-                .font(.system(size: 60, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .foregroundStyle(DS.Palette.accent)
-                .animation(DS.Motion.snappy, value: controller.liveRepCount)
-                .accessibilityLabel("\(controller.liveRepCount + set.carriedReps) reps")
-
-            Text(controller.activeCue?.text ?? "aim for \(set.repTarget)")
-                .font(DS.WatchType.label)
-                .foregroundStyle(controller.activeCue == nil ? DS.Palette.suggestion : DS.Palette.caution)
-
-            Spacer(minLength: 0)
-
-            HStack(spacing: DS.Space.xs) {
-                Button { controller.endSet() } label: {
-                    Text("Done")
-                        .font(DS.WatchType.body.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(DS.Palette.accent)
-                .foregroundStyle(.black)
-                .handGestureShortcut(.primaryAction)
-
-                Button(action: speak) {
-                    Image(systemName: "mic.fill").frame(minWidth: 32, minHeight: 40)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityLabel("Speak")
-
-                Button { showOptions = true } label: {
-                    Image(systemName: "ellipsis").frame(minWidth: 32, minHeight: 40)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityLabel("Set options")
+            HStack(spacing: DS.Space.sm) {
+                MainButton(title: "Done") { controller.endSet() }
+                    .handGestureShortcut(.primaryAction)
+                SideButton(symbol: "mic.fill", label: "Speak", action: speak)
             }
         }
         .padding(.horizontal, DS.Space.xs)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { showOptions = true } label: { Image(systemName: "ellipsis") }
+                    .accessibilityLabel("Set options")
+            }
+        }
         .sheet(isPresented: $showOptions) { options }
+    }
+
+    private func ring(at now: Date) -> some View {
+        let tension = controller.tension
+        let seconds = Int(tension.elapsed(at: now))
+        let release = seconds >= Int(tension.target)
+        let tint = release ? DS.Palette.caution : DS.Palette.accent
+        return HStack(spacing: DS.Space.md) {
+            ZStack {
+                ProgressRing(progress: tension.progress(at: now), tint: tint, lineWidth: 7)
+                Text("\(reps)")
+                    .font(DS.WatchType.hero)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .contentTransition(.numericText())
+                    .animation(DS.Motion.snappy, value: reps)
+                    .padding(10)
+            }
+            .aspectRatio(1, contentMode: .fit)
+
+            VStack(alignment: .leading, spacing: 0) {
+                if release {
+                    Text("Let go").font(DS.WatchType.title).foregroundStyle(tint)
+                    Text("\(seconds)s").font(DS.WatchType.label).foregroundStyle(.secondary)
+                } else if let cue = controller.activeCue {
+                    Text(cue.text).font(DS.WatchType.body).foregroundStyle(DS.Palette.caution)
+                } else {
+                    Text("\(seconds)s").font(DS.WatchType.title)
+                    Text("of \(Int(tension.target))s").font(DS.WatchType.label).foregroundStyle(.secondary)
+                    Text("\(set.repTarget) reps").font(DS.WatchType.label).foregroundStyle(DS.Palette.suggestion)
+                }
+            }
+            .monospacedDigit()
+            .lineLimit(3)
+            .minimumScaleFactor(0.7)
+            .frame(width: 68, alignment: .leading)
+        }
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(reps) reps, \(seconds) of \(Int(tension.target)) seconds under tension")
     }
 
     private var weight: Binding<Double> {
@@ -99,69 +125,64 @@ struct ConfirmSetView: View {
                 .font(DS.WatchType.label)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(0.8)
 
-            Spacer(minLength: 0)
-
-            HStack(spacing: DS.Space.sm) {
+            HStack(spacing: DS.Space.xs) {
                 stepper("minus", "One rep fewer") { controller.setPendingReps(pending.reps - 1) }
                 Text("\(pending.reps)")
-                    .font(.system(size: 54, weight: .bold, design: .rounded))
+                    .font(.system(size: 60, weight: .bold, design: .rounded))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .contentTransition(.numericText())
-                    .frame(maxWidth: .infinity)
-                    .focusable()
-                    .digitalCrownRotation(reps, from: 1, through: 100, by: 1,
-                                          sensitivity: .low, isHapticFeedbackEnabled: true)
+                    .accessibilityLabel("\(pending.reps) reps")
+                .frame(maxWidth: .infinity)
+                .focusable()
+                .digitalCrownRotation(reps, from: 1, through: 100, by: 1,
+                                      sensitivity: .low, isHapticFeedbackEnabled: true)
                 stepper("plus", "One rep more") { controller.setPendingReps(pending.reps + 1) }
             }
+            .frame(maxHeight: .infinity)
 
             status
 
-            Spacer(minLength: 0)
-
-            HStack(spacing: DS.Space.xs) {
-                Button { controller.confirmPending() } label: {
-                    Label("Log", systemImage: "checkmark")
-                        .font(DS.WatchType.body.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(DS.Palette.accent)
-                .foregroundStyle(.black)
-                .handGestureShortcut(.primaryAction)
-
-                Button(action: speak) {
-                    Image(systemName: "mic.fill").frame(minWidth: 32, minHeight: 40)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityLabel("Speak a correction")
-
-                Button { controller.resumeSet() } label: {
-                    Image(systemName: "arrow.uturn.backward").frame(minWidth: 32, minHeight: 40)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityLabel("Not finished, keep counting")
+            HStack(spacing: DS.Space.sm) {
+                MainButton(title: "Log") { controller.confirmPending() }
+                    .handGestureShortcut(.primaryAction)
+                SideButton(symbol: "mic.fill", label: "Speak a correction", action: speak)
             }
         }
         .padding(.horizontal, DS.Space.xs)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { controller.resumeSet() } label: { Image(systemName: "arrow.uturn.backward") }
+                    .accessibilityLabel("Not finished, keep counting")
+            }
+        }
     }
 
-    @ViewBuilder
     private var status: some View {
-        if let deadline = pending.autoCommitAt {
-            HStack(spacing: DS.Space.xs) {
-                Text("Logging in")
-                Text(timerInterval: Date.now...max(deadline, .now), countsDown: true, showsHours: false)
-                    .monospacedDigit()
-            }
-            .font(DS.WatchType.caption)
-            .foregroundStyle(.secondary)
-        } else {
-            Text("How many reps?")
-                .font(DS.WatchType.caption)
-                .foregroundStyle(DS.Palette.caution)
+        ViewThatFits(in: .horizontal) {
+            statusLine(withTension: controller.lastTension >= 1)
+            statusLine(withTension: false)
         }
+        .font(DS.WatchType.caption)
+        .foregroundStyle(.secondary)
+    }
+
+    private func statusLine(withTension: Bool) -> some View {
+        HStack(spacing: DS.Space.xs) {
+            if let deadline = pending.autoCommitAt {
+                TimelineView(.periodic(from: .now, by: 0.5)) { timeline in
+                    Text("Logs in \(max(0, Int(deadline.timeIntervalSince(timeline.date).rounded(.up))))s").monospacedDigit()
+                }
+            } else {
+                Text("Check the count").foregroundStyle(DS.Palette.caution)
+            }
+            if withTension { Text("· \(Int(controller.lastTension))s tension") }
+        }
+        .lineLimit(1)
+        .fixedSize()
     }
 
     private var reps: Binding<Double> {
@@ -173,7 +194,7 @@ struct ConfirmSetView: View {
 
     private func stepper(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.title3.bold()).frame(width: 36, height: 36)
+            Image(systemName: symbol).font(.title3.bold()).frame(width: 40, height: 40)
         }
         .buttonStyle(.plain)
         .background(.quaternary, in: Circle())
@@ -199,15 +220,10 @@ struct GuessView: View {
                         .font(DS.WatchType.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
-                    Button { controller.acceptGuess() } label: {
-                        Text("Yes").frame(maxWidth: .infinity, minHeight: 38)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(DS.Palette.accent)
-                    .foregroundStyle(.black)
+                    MainButton(title: "Yes") { controller.acceptGuess() }
                     .handGestureShortcut(.primaryAction)
                     Button { controller.nextGuess() } label: {
-                        Text("Next").frame(maxWidth: .infinity, minHeight: 38)
+                        Text("Not this").frame(maxWidth: .infinity, minHeight: 28)
                     }
                     .buttonStyle(.bordered)
                 }

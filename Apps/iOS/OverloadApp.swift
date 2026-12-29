@@ -13,6 +13,8 @@ struct OverloadApp: App {
         // Before any view: iOS also launches the app in the background to
         // deliver sets from the Watch.
         PhoneConnectivityService.shared.configure(context: persistence.container.mainContext)
+        WatchLauncher.listenForMirroredWorkouts()
+        SpotterShortcuts.updateAppShortcutParameters()
     }
 
     var body: some Scene {

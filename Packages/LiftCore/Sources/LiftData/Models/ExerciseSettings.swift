@@ -11,6 +11,8 @@ public final class ExerciseSettings {
     public var increment: Double = 5
     public var unitOverride: String? = nil
     public var restSeconds: Int? = nil
+    /// Time-under-tension target in seconds; nil follows the rep range.
+    public var tensionSeconds: Int? = nil
     public var repTuningData: Data? = nil
     public var modifiedAt: Date = Date()
 

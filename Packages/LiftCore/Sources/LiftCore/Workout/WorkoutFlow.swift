@@ -8,17 +8,23 @@ public struct ExerciseGuidance: Codable, Sendable, Equatable {
     public var repsLow: Int
     public var repsHigh: Int
     public var rationale: String
+    /// The rationale in two or three words.
+    public var headline: String
     public var restSeconds: Int?
+    /// Time-under-tension target the lifter set; nil follows the rep range.
+    public var tensionSeconds: Int?
 
     public init(exerciseID: String, weight: Double, unit: Units, repsLow: Int, repsHigh: Int,
-                rationale: String = "", restSeconds: Int? = nil) {
+                rationale: String = "", headline: String = "", restSeconds: Int? = nil, tensionSeconds: Int? = nil) {
         self.exerciseID = exerciseID
         self.weight = weight
         self.unit = unit
         self.repsLow = repsLow
         self.repsHigh = repsHigh
         self.rationale = rationale
+        self.headline = headline
         self.restSeconds = restSeconds
+        self.tensionSeconds = tensionSeconds
     }
 }
 

@@ -14,16 +14,25 @@ struct WorkoutSummaryView: View {
             .reduce(0) { $0 + $1.weight * Double($1.reps) }
     }
 
+    /// Each lift once, in the order done, with its heaviest set.
+    private var lifts: [(name: String, best: String)] {
+        let working = controller.flow.sets.filter { !$0.isWarmup }
+        var seen: [String] = []
+        for set in working where !seen.contains(set.exerciseID) { seen.append(set.exerciseID) }
+        return seen.compactMap { id in
+            guard let best = working.filter({ $0.exerciseID == id }).max(by: { ($0.weight, $0.reps) < ($1.weight, $1.reps) }) else { return nil }
+            let load = best.weight > 0 ? "\(ProgressionEngine.format(best.weight)) × " : ""
+            return (ExerciseCatalog.find(id: id)?.shortName ?? id, "\(load)\(best.reps)")
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: DS.Space.md) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 36))
+                Label("Workout saved", systemImage: "checkmark.circle.fill")
+                    .font(DS.WatchType.title)
                     .foregroundStyle(DS.Palette.accent)
                     .symbolEffect(.bounce, value: appeared)
-
-                Text("Done")
-                    .font(DS.WatchType.title)
 
                 HStack(spacing: DS.Space.xs) {
                     stat("\(setCount)", "sets")
@@ -37,15 +46,19 @@ struct WorkoutSummaryView: View {
                 .padding(.vertical, DS.Space.sm)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.md))
 
-                Button {
-                    controller.resetToIdle()
-                } label: {
-                    Text("Done")
-                        .font(DS.WatchType.body.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 42)
+                VStack(spacing: DS.Space.xs) {
+                    ForEach(lifts, id: \.name) { lift in
+                        HStack {
+                            Text(lift.name).lineLimit(1).minimumScaleFactor(0.8)
+                            Spacer()
+                            Text(lift.best).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                        }
+                        .font(DS.WatchType.label)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(DS.Palette.accent)
+
+                MainButton(title: "Done") { controller.resetToIdle() }
+                    .handGestureShortcut(.primaryAction)
             }
             .padding(.horizontal, DS.Space.xs)
         }
@@ -62,6 +75,8 @@ struct WorkoutSummaryView: View {
             Text(label)
                 .font(DS.WatchType.caption)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
     }

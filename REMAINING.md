@@ -6,6 +6,18 @@ remain. Each item says what it needs, because most of them cannot be finished
 in a Linux cloud session — there is no Xcode, so app-target code cannot be
 compiled and the brief's rule is to never move on with a red build.
 
+## Top priority (asked for 2026-12-28)
+
+A. **UI and UX pass.** Every Watch and iPhone screen, looked at running. Watch:
+   text readable mid-set, one obvious mic button, next weight front and center.
+   Remaining features are held to the same bar.
+
+B. **Live time under tension.** During a set the Watch shows a running timer
+   against a target and taps the wrist when the target is reached, so the lifter
+   knows when to release without looking. Sensible default target, editable per
+   exercise. No single number is proven optimal, so say so in the UI. Timing
+   needs checking on a real Watch.
+
 ## Needs a Mac (Xcode)
 
 1. **App Intents / Siri — not implemented.** No type in the repo conforms to

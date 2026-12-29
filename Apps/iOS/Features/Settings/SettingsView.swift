@@ -114,7 +114,11 @@ struct SettingsView: View {
                     Button("Set Current Location as Gym") {
                         gymMonitor.setCurrentLocationAsGym()
                     }
-                    .disabled(!gymMonitor.isEnabled)
+                    .disabled(!gymMonitor.isEnabled || gymMonitor.isLocating)
+                    if gymMonitor.isLocating { ProgressView() }
+                    if let problem = gymMonitor.problem {
+                        Text(problem).font(.caption).foregroundStyle(DS.Palette.destructive)
+                    }
                     if GymMonitor.saved != nil {
                         LabeledContent("Status", value: gymMonitor.isMonitoring ? "Monitoring" : "Saved")
                     }

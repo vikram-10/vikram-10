@@ -8,20 +8,33 @@ import UserNotifications
 /// meaningful battery cost and no location history is retained — only the
 /// single saved gym coordinate, which stays on device.
 @Observable @MainActor
-final class GymMonitor: NSObject, CLLocationManagerDelegate {
+final class GymMonitor: NSObject, CLLocationManagerDelegate, UNUserNotificationCenterDelegate {
 
     nonisolated static let regionID = "milo.gym"
 
     private(set) var isMonitoring = false
     private(set) var authorizationStatus: CLAuthorizationStatus = .notDetermined
 
+    /// The next location fix is to become the gym.
+    private(set) var isLocating = false
+    private(set) var problem: String?
+
     private let manager = CLLocationManager()
 
     override init() {
         super.init()
         manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
         authorizationStatus = manager.authorizationStatus
+
+        let start = UNNotificationAction(identifier: Self.startAction, title: "Start workout")
+        let center = UNUserNotificationCenter.current()
+        center.setNotificationCategories([UNNotificationCategory(
+            identifier: NotificationCategory.gymArrival, actions: [start], intentIdentifiers: [])])
+        center.delegate = self
     }
+
+    nonisolated static let startAction = "START_WORKOUT"
 
     // MARK: - Configuration
 
@@ -59,21 +72,28 @@ final class GymMonitor: NSObject, CLLocationManagerDelegate {
 
     // MARK: - Lifecycle
 
+    /// Arrival is noticed with the app closed, which needs "Always". iOS asks
+    /// for it in two steps, the second once the first is granted.
     func requestAuthorization() {
-        manager.requestWhenInUseAuthorization()
+        if authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+        else if authorizationStatus == .authorizedWhenInUse { manager.requestAlwaysAuthorization() }
+        Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
     }
 
     /// Saves the current location as the gym and begins monitoring it.
     func setCurrentLocationAsGym() {
-        guard let coord = manager.location?.coordinate else {
-            manager.requestLocation()
-            return
-        }
-        Self.saved = GymLocation(
-            latitude: coord.latitude,
-            longitude: coord.longitude,
-            radius: GymLocation.defaultRadius
-        )
+        problem = nil
+        isLocating = true
+        requestAuthorization()
+        manager.requestLocation()
+    }
+
+    private func located(_ location: CLLocation) {
+        guard isLocating else { return }
+        isLocating = false
+        Self.saved = GymLocation(latitude: location.coordinate.latitude,
+                                 longitude: location.coordinate.longitude,
+                                 radius: GymLocation.defaultRadius)
         start()
     }
 
@@ -109,6 +129,12 @@ final class GymMonitor: NSObject, CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didChangeAuthorization status: CLAuthorizationStatus) {
         Task { @MainActor in
             self.authorizationStatus = status
+            if status == .denied || status == .restricted {
+                self.isLocating = false
+                self.problem = "Allow location for Spotter in the Settings app."
+                return
+            }
+            if self.isLocating, status != .notDetermined { self.manager.requestLocation() }
             if self.isEnabled { self.start() }
         }
     }
@@ -120,8 +146,29 @@ final class GymMonitor: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {}
-    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let latest = locations.last else { return }
+        Task { @MainActor in self.located(latest) }
+    }
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor in
+            guard self.isLocating, self.authorizationStatus != .notDetermined else { return }
+            self.isLocating = false
+            self.problem = "Couldn't find your location. Try again."
+        }
+    }
+
+    // MARK: - UNUserNotificationCenterDelegate
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard response.notification.request.content.categoryIdentifier == NotificationCategory.gymArrival,
+              response.actionIdentifier != UNNotificationDismissActionIdentifier else { return }
+        _ = await WatchLauncher.startWorkout()
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
 
     // MARK: - Prompt
 

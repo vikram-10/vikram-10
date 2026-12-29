@@ -85,6 +85,18 @@ public enum SetCommandParser {
             tokens.removeSubrange(match.range)
         }
 
+        // "bench for 6", "x 8": a separator with no weight before it still
+        // says the number after it is reps.
+        var loneReps: Int?
+        if let i = tokens.firstIndex(where: separators.contains), i + 1 < tokens.count,
+           !tokens[..<i].contains(where: { startsWithDigit($0) || wordNumbers[$0] != nil }) {
+            let after = extractNumbers(from: tokens[(i + 1)...].joined(separator: " "))
+            if after.count == 1, let n = Int(exactly: after[0]), (1...50).contains(n) {
+                loneReps = n
+                tokens.removeSubrange(i...)
+            }
+        }
+
         // Words left over once numbers and filler are gone.
         let words = tokens.filter {
             $0 != "@" && wordNumbers[$0] == nil && !startsWithDigit($0) && !filler.contains($0)
@@ -112,7 +124,7 @@ public enum SetCommandParser {
         if numbers.count == 3, numbers[1] == 4, numbers[2] <= 50 { numbers.remove(at: 1) }
 
         var weight: Double?
-        var reps: Int?
+        var reps = loneReps
         if numbers.count >= 2 {
             weight = numbers[0]
             reps = Int(exactly: numbers[1].rounded())

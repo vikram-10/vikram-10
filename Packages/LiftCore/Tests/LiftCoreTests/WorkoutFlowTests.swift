@@ -398,3 +398,20 @@ struct GymVocabularyTests {
         #expect(guesses.first?.id == c.1, "got \(guesses.map(\.id))")
     }
 }
+
+@Suite("Reps Without a Weight")
+struct RepsWithoutWeightTests {
+    @Test(arguments: ["bench for 6", "bench x 6", "bench for six reps", "bench press times 6"])
+    func theNumberIsReps(text: String) throws {
+        let set = try #require(SetCommandParser.parse(text, phrases: PhraseBook(library: ExerciseDef.seed, aliases: [:])))
+        #expect(set.reps == 6)
+        #expect(set.weight == nil)
+        #expect(set.exerciseID != nil)
+    }
+
+    @Test func aBigNumberAfterForIsStillAWeight() throws {
+        let set = try #require(SetCommandParser.parse("bench for 185", phrases: PhraseBook(library: ExerciseDef.seed, aliases: [:])))
+        #expect(set.weight == 185)
+        #expect(set.reps == nil)
+    }
+}

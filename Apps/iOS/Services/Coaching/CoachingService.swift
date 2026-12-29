@@ -37,7 +37,9 @@ enum CoachingService {
                 exerciseName: ExerciseCatalog.find(id: s.exerciseID)?.name ?? s.exerciseID,
                 weight: s.weight, unit: s.unit.rawValue,
                 repsLow: s.repsLow, repsHigh: s.repsHigh, rationale: s.rationale,
-                restSeconds: settings[s.exerciseID]?.restSeconds)
+                restSeconds: settings[s.exerciseID]?.restSeconds,
+                tensionSeconds: settings[s.exerciseID]?.tensionSeconds,
+                headline: s.headline)
         })
 
         let routines = (try? context.fetch(FetchDescriptor<Routine>(sortBy: [SortDescriptor(\.name)]))) ?? []

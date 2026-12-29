@@ -13,60 +13,79 @@ struct RestTimerView: View {
     @State private var warned = false
 
     var body: some View {
+        ViewThatFits(in: .vertical) {
+            layout(showsLogged: true)
+            layout(showsLogged: false)
+        }
+        .padding(.horizontal, DS.Space.xs)
+        .finishButton()
+    }
+
+    private func layout(showsLogged: Bool) -> some View {
         VStack(spacing: DS.Space.xs) {
-            justLogged
+            if showsLogged { justLogged }
 
             TimelineView(.periodic(from: .now, by: 0.5)) { timeline in
                 let remaining = max(0, Int(endTime.timeIntervalSince(timeline.date).rounded(.up)))
                 let total = max(1, endTime.timeIntervalSince(started))
                 let ending = remaining <= 10
-                ZStack {
-                    ProgressRing(progress: 1 - Double(remaining) / total,
-                                 tint: ending ? DS.Palette.caution : DS.Palette.accent, lineWidth: 5)
-                    Text(remaining >= 60 ? String(format: "%d:%02d", remaining / 60, remaining % 60) : "\(remaining)")
-                        .font(DS.WatchType.value)
+                VStack(spacing: 0) {
+                    Text(String(format: "%d:%02d", remaining / 60, remaining % 60))
+                        .font(DS.WatchType.hero)
                         .monospacedDigit()
                         .foregroundStyle(ending ? DS.Palette.caution : .primary)
+                        .contentTransition(.numericText(countsDown: true))
+                    ProgressView(value: min(1, Double(remaining) / total))
+                        .tint(ending ? DS.Palette.caution : DS.Palette.accent)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(remaining) seconds of rest left")
                 // One tap at ten seconds, so you can start setting up.
                 .onChange(of: ending) { _, now in
                     if now, !warned { warned = true; WKInterfaceDevice.current().play(.directionUp) }
                 }
             }
-            .frame(minWidth: 70, maxWidth: 88, minHeight: 70, maxHeight: 88)
 
-            if let next = controller.flow.next {
-                Text("Next: \(next.exerciseName) \(next.load) × \(next.repTarget)")
-                    .font(DS.WatchType.label)
-                    .foregroundStyle(DS.Palette.suggestion)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
-            } else if let tempo = controller.lastTempoSummary {
-                Text(tempo).font(DS.WatchType.label).foregroundStyle(.secondary)
-            }
+            Spacer(minLength: 0)
+            upNext
+            Spacer(minLength: 0)
 
-            HStack(spacing: DS.Space.xs) {
+            HStack(spacing: DS.Space.sm) {
                 MicButton(action: speak)
                     .handGestureShortcut(.primaryAction)
-                Button { controller.skipRest() } label: {
-                    Text("Skip").font(DS.WatchType.body).frame(minWidth: 44, minHeight: 40)
-                }
-                .buttonStyle(.bordered)
+                SideButton(symbol: "forward.end.fill", label: "Skip rest") { controller.skipRest() }
             }
         }
-        .padding(.horizontal, DS.Space.xs)
     }
 
     @ViewBuilder
     private var justLogged: some View {
         if let last = controller.flow.sets.last {
-            Label("\(ExerciseCatalog.find(id: last.exerciseID)?.shortName ?? "") \(ProgressionEngine.format(last.weight)) × \(last.reps)",
-                  systemImage: "checkmark")
-                .font(DS.WatchType.caption)
+            Label("Logged \(last.weight > 0 ? "\(ProgressionEngine.format(last.weight)) × " : "")\(last.reps)", systemImage: "checkmark")
+                .font(DS.WatchType.label)
                 .foregroundStyle(DS.Palette.accent)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+        }
+    }
+
+    @ViewBuilder
+    private var upNext: some View {
+        if let next = controller.flow.next {
+            VStack(spacing: 0) {
+                Text("Next · \(next.exerciseName)")
+                    .font(DS.WatchType.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text("\(next.load) × \(next.repTarget)")
+                    .font(DS.WatchType.title)
+                    .monospacedDigit()
+                    .foregroundStyle(DS.Palette.suggestion)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+        } else if let tempo = controller.lastTempoSummary {
+            Text(tempo).font(DS.WatchType.label).foregroundStyle(.secondary)
         }
     }
 }

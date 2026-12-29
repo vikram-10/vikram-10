@@ -6,6 +6,8 @@ public struct ProgressionSuggestion: Equatable, Sendable {
     public let unit: Units
     public let repsLow: Int
     public let repsHigh: Int
+    /// Suggested weight minus the last one.
+    public var change: Double = 0
     public let action: Action
     public let rationale: String
 
@@ -23,6 +25,17 @@ public struct ProgressionSuggestion: Equatable, Sendable {
         return repsLow == repsHigh
             ? "\(w)\(unit.symbol) · \(repsLow)"
             : "\(w)\(unit.symbol) · \(repsLow)–\(repsHigh)"
+    }
+
+    /// The rationale in a glance, for the Watch.
+    public var headline: String {
+        switch action {
+        case .increaseWeight: "Up \(ProgressionEngine.format(change)) \(unit.symbol)"
+        case .addReps: "One more rep"
+        case .hold: "Same weight"
+        case .deload: "Down \(ProgressionEngine.format(-change)), rebuild"
+        case .firstTime: ""
+        }
     }
 }
 
@@ -80,8 +93,10 @@ public enum ProgressionEngine {
         let unit = config.unit ?? lastUnit ?? unit
 
         func result(_ weight: Double, _ lo: Int, _ hi: Int, _ action: ProgressionSuggestion.Action, _ why: String) -> ProgressionSuggestion {
-            ProgressionSuggestion(exerciseID: exercise.id, weight: weight, unit: unit,
-                                  repsLow: lo, repsHigh: hi, action: action, rationale: why)
+            var s = ProgressionSuggestion(exerciseID: exercise.id, weight: weight, unit: unit,
+                                          repsLow: lo, repsHigh: hi, action: action, rationale: why)
+            if let last = efforts(for: exercise.id, in: history, unit: unit).first { s.change = weight - last.weight }
+            return s
         }
 
         let sessions = efforts(for: exercise.id, in: history, unit: unit)

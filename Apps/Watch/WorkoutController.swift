@@ -38,6 +38,15 @@ final class WorkoutController {
     /// Tempo of the set just finished, shown while resting.
     private(set) var lastTempoSummary: String?
 
+    /// Time under tension for the set in progress.
+    private(set) var tension = TensionClock(target: 30)
+    /// How long the set just finished kept the muscle loaded.
+    private(set) var lastTension: Double = 0
+
+    /// Whether the mic sheet is up. Here, not in a view, so the Action button
+    /// can open it too.
+    var wantsMic = false
+
     let connectivity = WatchConnectivityService.shared
 
     private let health = HealthService()
@@ -146,7 +155,11 @@ final class WorkoutController {
     func setWarmup(_ on: Bool) { flow.setWarmup(on) }
     func setPendingReps(_ reps: Int) { flow.setPendingReps(reps) }
     func confirmPending() { run(flow.confirmPending(now: Date())) }
-    func resumeSet() { run(flow.resumeSet()) }
+    func resumeSet() {
+        let carried = lastTension
+        run(flow.resumeSet())
+        tension = TensionClock(target: tension.target, carried: carried)
+    }
     func cancelSet() { run(flow.cancelSet()) }
     func undo() { run(flow.handle(.undo, now: Date())) }
     func skipRest() { flow.skipRest() }
@@ -157,6 +170,7 @@ final class WorkoutController {
         guard case .armed = flow.phase else { return }
         let result = motion.endSet()
         lastTempoSummary = TempoCoach.summary(for: result)
+        lastTension = tension.carried + result.timeUnderTension
         run(flow.endSet(result, now: Date()))
         haptic(.stop)
     }
@@ -255,8 +269,26 @@ final class WorkoutController {
         activeCue = nil
         lastCueRepIndex = nil
         lastTempoSummary = nil
+        lastTension = 0
+        tension = TensionClock(target: Double(tensionTarget(for: exerciseID)))
         motion.beginSet(profile: ExerciseCatalog.find(id: exerciseID)?.repProfile ?? RepProfile())
         haptic(.start)
+    }
+
+    private func tensionTarget(for exerciseID: String) -> Int {
+        if let chosen = flow.guidance[exerciseID]?.tensionSeconds { return chosen }
+        guard case .armed(let set) = flow.phase else { return 30 }
+        return TimeUnderTension.defaultTarget(repsLow: set.repsLow, repsHigh: set.repsHigh)
+    }
+
+    /// Two taps, unlike any other cue, so it reads without looking.
+    private func announceTensionTarget() {
+        activeCue = nil
+        haptic(.notification)
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            haptic(.notification)
+        }
     }
 
     private func stopCounting() {
@@ -270,6 +302,11 @@ final class WorkoutController {
     private func repDetected(_ result: RepDetectionResult) {
         guard case .armed = flow.phase else { return }
         liveRepCount = result.count
+        if let first = result.reps.first {
+            tension.start(at: motion.currentBufferStart.addingTimeInterval(first.startTime))
+        }
+        // Past the target the only message is to let go.
+        guard !tension.hasReachedTarget else { return }
 
         guard let cue = TempoCoach.evaluate(reps: result.reps, lastCueRepIndex: lastCueRepIndex) else { return }
         lastCueRepIndex = result.count - 1
@@ -298,6 +335,13 @@ final class WorkoutController {
         let now = Date()
         let elapsed = Int(now.timeIntervalSince(sessionStart))
         if elapsed != elapsedSeconds { elapsedSeconds = elapsed }
+        if case .armed = flow.phase {
+            var ticking = tension
+            if ticking.reachesTarget(at: now) {
+                tension = ticking
+                announceTensionTarget()
+            }
+        }
         // Work on a copy so an uneventful tick doesn't redraw every view.
         var ticked = flow
         let effects = ticked.tick(now: now)
@@ -324,6 +368,57 @@ final class WorkoutController {
             : String(format: "%d:%02d", elapsedSeconds / 60, elapsedSeconds % 60)
     }
 }
+
+#if DEBUG
+extension WorkoutController {
+    /// `-demo <screen>` opens one screen with realistic data, so each can be
+    /// looked at in the simulator without sensors, Health or a phone.
+    func loadDemo(_ screen: String) {
+        let bench = "barbell-bench-press-medium-grip", row = "seated-cable-rows"
+        flow = WorkoutFlow(library: ExerciseCatalog.shared)
+        flow.guidance = [
+            bench: ExerciseGuidance(exerciseID: bench, weight: 190, unit: .lb, repsLow: 6, repsHigh: 10,
+                                    rationale: "You hit 10 on every set at 185. Add 5.", headline: "Up 5 lb"),
+            row: ExerciseGuidance(exerciseID: row, weight: 140, unit: .lb, repsLow: 9, repsHigh: 12,
+                                  rationale: "Stay at 140 and chase 9 reps.", headline: "One more rep"),
+        ]
+        let push = RoutinePlan(id: "push", name: "Push Day", items: [.init(exerciseID: bench), .init(exerciseID: row)])
+        flow.routines = [push]
+        guard screen != "start" else { return }
+        let now = Date()
+        sessionStart = now.addingTimeInterval(-1_122)
+        startClock()
+        _ = flow.start(routine: screen == "empty" ? nil : push)
+
+        func logBench(_ reps: Int) {
+            _ = flow.handle(.setAnnounce(SetCommand(exerciseID: bench, exerciseName: "", weight: 190, reps: reps, transcript: "")), now: now)
+            _ = flow.confirmPending(now: now)
+        }
+        switch screen {
+        case "set", "release":
+            logBench(9); flow.skipRest()
+            _ = flow.armNext()
+            liveRepCount = screen == "set" ? 5 : 8
+            tension = TensionClock(target: 30)
+            tension.start(at: now.addingTimeInterval(screen == "set" ? -14 : -29))
+        case "confirm":
+            _ = flow.armNext()
+            _ = flow.handle(.setAnnounce(SetCommand(exerciseID: bench, exerciseName: "", weight: 190, reps: 8, transcript: "")),
+                            now: now)
+            lastTension = 33
+        case "rest", "resting": logBench(9)
+        case "guess":
+            findGuesses(for: SetCommand(exerciseName: "", transcript: "pull the handles down", unresolved: "pull the handles down"))
+        case "mic": wantsMic = true
+        case "notice": show("Bench Press: 190 lb × 6–10. You hit 10 on every set at 185. Add 5.")
+        case "summary":
+            logBench(9); logBench(8); logBench(8)
+            summary = Summary(duration: 2_840, setCount: 3)
+        default: break
+        }
+    }
+}
+#endif
 
 private extension CoachingCue.Haptic {
     var watchHaptic: WKHapticType {

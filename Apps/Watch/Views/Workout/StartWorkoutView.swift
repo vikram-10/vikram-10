@@ -3,31 +3,22 @@ import LiftCore
 
 struct StartWorkoutView: View {
     @Environment(WorkoutController.self) private var controller
-    @State private var showVoice = false
-
-    private var context: ConnectivityMessage.WatchContext { controller.connectivity.watchContext }
 
     var body: some View {
+        @Bindable var controller = controller
         ScrollView {
             VStack(spacing: DS.Space.sm) {
-                Text("Spotter")
-                    .font(DS.WatchType.title)
+                VStack(spacing: 2) {
+                    Text("Say a lift to start").font(DS.WatchType.title)
+                    Text("“bench 185”").font(DS.WatchType.body).foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.center)
+                .padding(.vertical, DS.Space.sm)
 
-                Text(context.suggestions.isEmpty ? "Say a lift to begin" : "\(context.suggestions.count) lifts ready")
-                    .font(DS.WatchType.caption)
-                    .foregroundStyle(context.suggestions.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(DS.Palette.suggestion))
-
-                MicButton { showVoice = true }
+                MicButton("Speak") { controller.wantsMic = true }
                     .handGestureShortcut(.primaryAction)
 
-                Button { controller.start() } label: {
-                    Text("Start")
-                        .font(DS.WatchType.body.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 38)
-                }
-                .buttonStyle(.bordered)
-
-                ForEach(context.routines) { routine in
+                ForEach(controller.flow.routines) { routine in
                     Button { controller.start(routine: routine) } label: {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(routine.name).font(DS.WatchType.body.weight(.semibold))
@@ -39,10 +30,19 @@ struct StartWorkoutView: View {
                     }
                     .buttonStyle(.bordered)
                 }
+
+                Button { controller.start() } label: {
+                    Text("Start without a plan")
+                        .font(DS.WatchType.label)
+                        .frame(maxWidth: .infinity, minHeight: 28)
+                }
+                .buttonStyle(.bordered)
             }
             .padding(.horizontal, DS.Space.xs)
         }
-        .sheet(isPresented: $showVoice) {
+        .navigationTitle("Spotter")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $controller.wantsMic) {
             NavigationStack { VoiceSetEntryView() }
         }
     }

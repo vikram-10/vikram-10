@@ -32,13 +32,13 @@ enum DS {
     /// watchOS: glanceable at arm's length, mid-set.
     enum WatchType {
         /// The one number that matters on screen.
-        static let hero = Font.system(size: 44, weight: .bold, design: .rounded)
-        /// Secondary large value (rest countdown, set count).
-        static let value = Font.system(size: 30, weight: .bold, design: .rounded)
-        static let title = Font.system(size: 20, weight: .semibold, design: .rounded)
-        static let body = Font.system(size: 15, weight: .medium)
-        static let label = Font.system(size: 12, weight: .medium)
-        static let caption = Font.system(size: 11, weight: .regular)
+        static let hero = Font.system(size: 48, weight: .bold, design: .rounded)
+        /// Secondary large value (the next weight, set count).
+        static let value = Font.system(.title, design: .rounded, weight: .bold)
+        static let title = Font.system(.title3, design: .rounded, weight: .semibold)
+        static let body = Font.system(.body, weight: .medium)
+        static let label = Font.system(.footnote, weight: .medium)
+        static let caption = Font.system(.footnote)
     }
 
     /// iOS: a clean log, read at desk distance.
