@@ -18,7 +18,7 @@ struct StartWorkoutView: View {
                     .foregroundStyle(DS.Palette.accent)
                     .symbolEffect(.bounce, value: showActive)
 
-                Text("Milo")
+                Text("Spotter")
                     .font(DS.WatchType.title)
 
                 subtitle
