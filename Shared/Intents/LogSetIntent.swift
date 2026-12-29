@@ -2,7 +2,7 @@ import AppIntents
 import Foundation
 import LiftCore
 
-/// "Hey Siri, log a set in Milo" → Siri asks what → free text → parser.
+/// "Hey Siri, log a set in Spotter" → Siri asks what → free text → parser.
 ///
 /// App Shortcut phrases cannot contain free-text parameters, so the phrase
 /// stays fixed and the set itself is requested as a follow-up value. That is
@@ -49,7 +49,7 @@ struct LogSetIntent: AppIntent {
         let weight = command.weight.map { String(format: "%.0f", $0) } ?? ""
         let unit = (command.unit ?? .lb).symbol
         let reps = command.reps.map(String.init) ?? ""
-        return .result(dialog: "\(command.exerciseName), \(weight) \(unit) for \(reps). Confirm in Milo.")
+        return .result(dialog: "\(command.exerciseName), \(weight) \(unit) for \(reps). Confirm in Spotter.")
     }
 }
 
@@ -57,7 +57,7 @@ struct LogSetIntent: AppIntent {
 struct StartWorkoutIntent: AppIntent {
     static let title: LocalizedStringResource = "Start Workout"
     static let description = IntentDescription(
-        "Start a lifting session in Milo.",
+        "Start a lifting session in Spotter.",
         categoryName: "Workout"
     )
     static let openAppWhenRun: Bool = true
@@ -96,7 +96,7 @@ final class PendingSetInbox {
     }
 }
 
-struct MiloShortcuts: AppShortcutsProvider {
+struct SpotterShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: StartWorkoutIntent(),

@@ -132,7 +132,7 @@ final class GymMonitor: NSObject, CLLocationManagerDelegate {
 
         let content = UNMutableNotificationContent()
         content.title = "At the gym?"
-        content.body = "Start a workout on your Watch and Milo will log it."
+        content.body = "Start a workout on your Watch and Spotter will log it."
         content.sound = .default
         content.categoryIdentifier = NotificationCategory.gymArrival
 

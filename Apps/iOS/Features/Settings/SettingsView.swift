@@ -96,7 +96,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Section(header: Text("Steps"), footer: Text("Milo nudges you only when you're behind pace, at most once every two hours, and never before noon.")) {
+                Section(header: Text("Steps"), footer: Text("Spotter nudges you only when you're behind pace, at most once every two hours, and never before noon.")) {
                     Stepper("Daily Goal: \(stepService.dailyGoal)",
                             value: Binding(get: { stepService.dailyGoal },
                                            set: { stepService.dailyGoal = $0 }),
@@ -107,7 +107,7 @@ struct SettingsView: View {
                     LabeledContent("Today", value: "\(stepService.todaySteps) steps")
                 }
 
-                Section(header: Text("Gym"), footer: Text("Milo offers to start a workout when you arrive. Only the gym coordinate is stored, on this device.")) {
+                Section(header: Text("Gym"), footer: Text("Spotter offers to start a workout when you arrive. Only the gym coordinate is stored, on this device.")) {
                     Toggle("Arrival Prompt", isOn: Binding(
                         get: { gymMonitor.isEnabled },
                         set: { gymMonitor.isEnabled = $0 }))

@@ -21,11 +21,11 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Milo reads your step count to tell you how far you are from your daily goal.</string>
+	<string>Spotter reads your step count to tell you how far you are from your daily goal.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Milo saves your lifting sessions to Health.</string>
+	<string>Spotter saves your lifting sessions to Health.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Milo offers to start a workout when you arrive at your saved gym. Your location is never sent anywhere.</string>
+	<string>Spotter offers to start a workout when you arrive at your saved gym. Your location is never sent anywhere.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

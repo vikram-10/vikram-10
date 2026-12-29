@@ -1,10 +1,11 @@
-# Overload — project instructions
+# Spotter (internal target name: Overload) — project instructions
 
 Read `BRIEF.md` (requirements) and `PLAN.md` (approved design) before working.
 
 ## Status
-- PLAN.md approved. M0 skeleton committed; LiftCore tested on Linux only — confirm `./scripts/ci.sh` is green on the Mac, run `./scripts/verify_apis.sh`, update PLAN.md risks if an API differs.
-- Next: M1.
+- M0–M7 committed; TestFlight build 3 uploaded 2026-12-02. `REMAINING.md` lists what is still missing against BRIEF.md and who/what each item needs.
+- `LiftCore` is green on Linux: 187 tests, `swift test --package-path Packages/LiftCore`, Swift 6.2 toolchain. The app targets have not been built since build 3 — `./scripts/ci.sh` and `./scripts/verify_apis.sh` still need a Mac run, and `verify_apis.sh` has never been run at all.
+- App name: **Spotter** everywhere (bundle `$(BUNDLE_PREFIX).spotter`, shipped on TestFlight). Earlier work drifted to "Milo" in user-facing strings; normalized back. `GymMonitor.regionID` stays `"milo.gym"` on purpose — changing it would orphan the monitored region on existing installs.
 
 ## Decisions already made (don't re-ask)
 - Speech: Watch records a short clip → iPhone transcribes with exercise-vocabulary hints → text back; system dictation sheet as fallback when phone unreachable. Revisit only if verify_apis.sh shows on-Watch speech APIs.
